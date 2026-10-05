@@ -948,7 +948,7 @@ function mais(id) {
   const t = item(id);
   let h = '<h2>' + esc(t.nome) + '</h2>';
   if (t.temSubsPalco) h += '<p class="tags roxo">Esta tarefa conclui automaticamente quando todas as subtarefas forem marcadas (Feita ou Não feita).</p>';
-  if (t.flex) h += '<label class="c">📅 Mudar para outro dia (até ' + br(t.fimPeriodo) + ')</label><input type="date" id="novoDia" min="' + S.dados.hoje + '" max="' + t.fimPeriodo + '"><button class="btn sec" onclick="mudarDia(' + js(id) + ')">Mudar dia</button>';
+  if (t.flex) h += '<label class="c">📅 Mudar para outro dia' + (t.fimPeriodo ? ' (até ' + br(t.fimPeriodo) + ')' : '') + '</label><input type="date" id="novoDia" min="' + S.dados.hoje + '"' + (t.fimPeriodo ? ' max="' + t.fimPeriodo + '"' : '') + '><button class="btn sec" onclick="mudarDia(' + js(id) + ')">Mudar dia</button>';
   if (t.faxina) {
     // Item 5: só oferece como alternativa faxinas elegíveis (não encaixadas hoje e ainda não feitas no período).
     const elegiveis = S.dados.faxinas.filter(f => f.id !== id && (S.dados.faxinasElegiveis || []).includes(f.id));
@@ -1179,7 +1179,7 @@ function telaProg() {
     if (!lista.length) return;
     h += '<h3>' + (fl || 'Sem folha') + '</h3><div class="item arv">';
     lista.forEach(t => {
-      h += '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + (t.ativa ? '' : '⏸ ') + ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) + '</span><span class="tempo">' + esc(t.vezes + 'x' + (t.freq || '')) + (t.tempoCalc ? ' · ' + t.tempoCalc + '′' : '') + '</span>' +
+      h += '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + (t.ativa ? '' : '⏸ ') + ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) + '</span><span class="tempo">' + esc(t.freq === 'X' ? 'sob demanda' : t.vezes + 'x' + (t.freq || '')) + (t.tempoCalc ? ' · ' + t.tempoCalc + '′' : '') + '</span>' +
         '<button class="mini" title="Nova subtarefa" onclick="editar(\'\',' + js(t.id) + ')">＋</button></div>';
       p.tarefas.filter(s => s.mae === t.id).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach(s => {
         const pal = s.posicao === 'Palco';
@@ -1279,7 +1279,7 @@ function editar(id, maeNova) {
     ]);
     h += '<div class="grade2">' + sel('posicao', 'Posição (se subtarefa)', [['', '—'], ['Bastidor', 'Bastidor'], ['Palco', '⬆ Palco']]) + sel('folha', 'Folha', [['', '—'], ['Manhã', 'Manhã'], ['Tarde', 'Tarde'], ['Noite', 'Noite'], ['Faxina', '🪣 Faxina']]) + '</div>';
     h += inp('ordem', '🔢 Sequência (ordem entre as subtarefas da mesma mãe: 1, 2, 3…)', 'number');
-    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho']]) + '</div>';
+    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho'], ['X', 'sob demanda (sem previsão)']]) + '</div>';
     h += inp('horarios', 'Horários (todo dia, não muda entre folga/trabalho)', 'text', 'ex.: 09:00; 15:00');
     h += '<div class="grade2"><div><label class="c">🩴 Horário só na folga (opcional)</label><input id="f_horFolga" value="' + esc(hs.folga) + '" placeholder="ex.: 09:00"></div>' +
       '<div><label class="c">👔 Horário só no trabalho (opcional)</label><input id="f_horTrabalho" value="' + esc(hs.trab) + '" placeholder="ex.: 15:00"></div></div>' +
