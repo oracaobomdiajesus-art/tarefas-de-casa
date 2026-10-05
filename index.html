@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<title>Tarefas de Casa</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f3f4f7; color:#1d2330; font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid #e5e7eb; transition:background .4s; }
+  /* cor do cabeçalho conforme o período do dia (tons bebê) */
+  header.p-manha { background:#fff6c2; border-bottom-color:#f5e08a; }
+  header.p-tarde { background:#ffe2c6; border-bottom-color:#f7c08e; }
+  header.p-noite { background:#d6ebff; border-bottom-color:#a9d1f7; }
+  header.p-manha .seta, header.p-tarde .seta, header.p-noite .seta { background:rgba(255,255,255,.65); }
+  .topo { display:flex; align-items:center; gap:8px; padding:8px 10px; }
+  .topo .seta { border:0; background:#f3f4f7; width:38px; height:38px; border-radius:50%; font-size:20px; flex-shrink:0; }
+  .centro { flex:1; text-align:center; min-width:0; }
+  #titulo { font-weight:700; font-size:15px; }
+  #sub { color:#6b7280; font-size:12px; }
+  .selo { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:600; margin-left:4px; vertical-align:middle; }
+  .fo { background:#fef3c7; color:#92400e; } .tr { background:#dbeafe; color:#2563eb; }
+  .admbt { border:1px solid #e5e7eb; background:none; border-radius:99px; padding:3px 9px; font-size:12px; }
+  .admbt.on { background:#ede9fe; color:#7c3aed; border-color:transparent; font-weight:700; }
+  /* Legenda dos ícones: fechada por padrão (sem o atributo "open"), expande com um toque no resumo. */
+  details.legenda { margin:0 10px 8px; font-size:13px; color:#4b5563; }
+  details.legenda summary { cursor:pointer; list-style:none; padding:2px 0; font-weight:600; }
+  details.legenda summary::-webkit-details-marker { display:none; }
+  details.legenda summary:before { content:'▸ '; }
+  details.legenda[open] summary:before { content:'▾ '; }
+  details.legenda .corpo { padding:4px 2px 2px; line-height:1.7; }
+  nav { display:flex; overflow-x:auto; }
+  nav button { flex:1; border:0; background:none; padding:10px 6px; font-size:14px; font-weight:600; color:#4b5563; border-bottom:3px solid transparent; white-space:nowrap; }
+  nav button.on { color:#2563eb; border-bottom-color:#2563eb; font-weight:700; }
+  nav button.lk { color:#7c3aed; }
+  main { padding:10px 12px 90px; max-width:760px; margin:0 auto; }
+  h3 { font-size:14px; text-transform:uppercase; color:#4b5563; margin:16px 2px 6px; letter-spacing:.05em; }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .kpis.k2 { grid-template-columns:1fr 1fr; } .kpis.k4 { grid-template-columns:1fr 1fr; }
+  .kpi { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:7px 9px; }
+  .kpi b { font-size:19px; display:block; } .kpi span { font-size:11px; color:#6b7280; }
+  .aviso { border-radius:12px; padding:9px 12px; margin-top:8px; font-size:14px; background:#fef3c7; color:#92400e; }
+  .aviso.azul { background:#dbeafe; color:#2563eb; }
+  .aviso .mini { background:#2563eb; color:#fff; border:0; border-radius:99px; padding:4px 11px; font-weight:700; font-size:13px; margin-left:4px; }
+  .lista-check .linha { cursor:pointer; }
+  .lista-check input[type=checkbox] { width:22px; height:22px; }
+  .andamento { position:fixed; left:12px; right:12px; bottom:12px; z-index:15; max-width:736px; margin:0 auto; background:#2563eb; color:#fff; border-radius:14px; padding:10px 14px; display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  body.com-timer main { padding-bottom:120px; }
+  body.com-timer #toast { bottom:96px; }
+  .andamento b { font-size:22px; font-variant-numeric:tabular-nums; }
+  .andamento span { flex:1; font-size:15px; font-weight:600; }
+  .andamento button { background:#fff; color:#2563eb; border:0; border-radius:8px; padding:6px 10px; font-weight:700; }
+  .andamento .x { background:transparent; color:#fff; border:1px solid #fff8; }
+  /* barra de seleção múltipla: fica fixa na tela ao rolar, como a barra do cronômetro */
+  .barra-sel { position:fixed; left:12px; right:12px; bottom:12px; z-index:14; max-width:736px; margin:0 auto; background:#fff; border:1px solid #e5e7eb;
+    border-radius:14px; padding:9px 10px; display:flex; align-items:center; gap:8px; box-shadow:0 6px 20px rgba(0,0,0,.18); }
+  .barra-sel button { border:0; border-radius:10px; padding:11px; font-weight:700; flex-shrink:0; }
+  .barra-sel button.pri { background:#16a34a; color:#fff; }
+  .barra-sel button.pri:disabled { background:#9ca3af; }
+  .barra-sel button.pri.nf { background:#b91c1c; }
+  .barra-sel button.pri.di { background:#92400e; }
+  .barra-sel button.pri.ad { background:#2563eb; }
+  .barra-sel button.sec { background:#f3f4f7; border:1px solid #e5e7eb; color:#1d2330; }
+  .barra-sel .resumo-sel { flex:1; display:flex; gap:6px; flex-wrap:wrap; font-size:13px; color:#6b7280; min-width:0; }
+  .chip-acao { background:#f3f4f7; border-radius:99px; padding:3px 9px; font-weight:700; white-space:nowrap; }
+  .chip-acao.feita { color:#16a34a; } .chip-acao.nao { color:#b91c1c; } .chip-acao.dispensada { color:#92400e; } .chip-acao.adiar { color:#2563eb; }
+  body.com-selecao main { padding-bottom:120px; }
+  body.com-selecao #toast { bottom:96px; }
+  body.com-timer.com-selecao .barra-sel { bottom:108px; }
+  .item { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:9px 10px; margin-bottom:7px; }
+  .l1 { display:flex; align-items:center; gap:8px; }
+  .n { flex:1; font-weight:600; cursor:pointer; min-width:0; }
+  .tempo { font-size:12px; font-weight:700; color:#2563eb; white-space:nowrap; }
+  .tags { font-size:15px; font-weight:500; color:#4b5563; margin-top:2px; }
+  .acoes { display:flex; gap:4px; margin-top:7px; flex-wrap:wrap; }
+  .acoes button { font-size:14px; font-weight:600; border:1px solid #e5e7eb; border-radius:99px; padding:4px 8px; background:#f3f4f7; white-space:nowrap; }
+  .ck { width:40px; height:40px; border-radius:50%; border:2px solid #16a34a; background:#fff; color:#16a34a; font-size:19px; flex-shrink:0; }
+  /* Cluster de ações rápidas no card: ✔ feita · ✕ não feita · 🚫 dispensada · ⏰ adiar — só ícone, sem texto. */
+  .rapidas { display:flex; gap:4px; flex-shrink:0; }
+  .rapidas .ck { width:32px; height:32px; font-size:15px; }
+  .filha .rapidas .ck { width:27px; height:27px; font-size:13px; }
+  .ck.nf { border-color:#b91c1c; color:#b91c1c; }
+  .ck.di { border-color:#92400e; color:#92400e; }
+  .ck.ad { border-color:#2563eb; color:#2563eb; }
+  .filha { margin:8px 0 0 12px; padding:7px 9px; border-left:3px solid #7c3aed; background:#ede9fe; border-radius:0 10px 10px 0; }
+  .item.ok { background:#dcfce7; border-color:transparent; }
+  .item.ok .n { text-decoration:line-through; color:#6b7280; }
+  .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
+  .item.nf { background:#fee2e2; border-color:transparent; }
+  .verm { color:#b91c1c; font-weight:600; } .roxo { color:#7c3aed; font-weight:600; } .az { color:#2563eb; }
+  .vazio { text-align:center; color:#6b7280; padding:24px 8px; }
+  .btn { display:block; width:100%; border:0; border-radius:10px; padding:11px; font-weight:700; margin-top:8px; text-align:center; text-decoration:none; }
+  .btn.ve { background:#16a34a; color:#fff; } .btn.ro { background:#7c3aed; color:#fff; } .btn.az { background:#2563eb; color:#fff; }
+  .btn.sec { background:#f3f4f7; border:1px solid #e5e7eb; color:#1d2330; }
+  .grade2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; align-items:end; }
+  .grade2 .btn { margin-top:0; }
+  .modal { position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; z-index:20; }
+  .modal.oculto { display:none; }
+  .painel { background:#fff; width:100%; max-width:640px; max-height:90vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 16px 24px; position:relative; }
+  .fechar { position:absolute; right:10px; top:10px; border:0; background:#f3f4f7; width:34px; height:34px; border-radius:50%; }
+  .painel h2 { margin:0 40px 4px 0; font-size:19px; }
+  ul.l, ol.l { margin:4px 0; padding-left:22px; } ul.l li, ol.l li { margin:3px 0; }
+  .linha { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-bottom:1px solid #e5e7eb; align-items:center; }
+  .fotos { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fotos figure { margin:0; text-align:center; font-size:12px; color:#6b7280; }
+  .fotos img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; background:#f3f4f7; }
+  .video { position:relative; width:100%; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:#000; }
+  .video iframe { position:absolute; top:0; right:0; bottom:0; left:0; width:100%; height:100%; border:0; }
+  .semfoto { aspect-ratio:1; border-radius:10px; background:#f3f4f7; display:flex; align-items:center; justify-content:center; }
+  select, input, textarea { width:100%; font:inherit; font-size:16px; padding:9px; border-radius:10px; border:1px solid #e5e7eb; background:#fff; color:#1d2330; }
+  input[type=checkbox] { width:20px; height:20px; }
+  label.c { display:block; font-size:14px; font-weight:600; color:#4b5563; margin:9px 0 3px; }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; }
+  .chip { border:1px solid #e5e7eb; border-radius:99px; padding:4px 11px; font-size:13px; background:#fff; }
+  .chip.on { background:#2563eb; color:#fff; border-color:#2563eb; }
+  .sub { display:flex; gap:6px; margin-bottom:10px; }
+  .sub button { flex:1; border:0; padding:7px; border-radius:8px; background:#fff; font-size:13px; }
+  .sub button.on { background:#2563eb; color:#fff; font-weight:700; }
+  .tab { overflow-x:auto; background:#fff; border:1px solid #e5e7eb; border-radius:12px; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  th, td { border-bottom:1px solid #e5e7eb; padding:5px 3px; text-align:center; }
+  th { color:#6b7280; font-weight:600; background:#f3f4f7; vertical-align:top; line-height:1.5; }
+  td.tl { text-align:left; min-width:120px; }
+  .dot { display:inline-block; min-width:22px; height:22px; border-radius:11px; line-height:22px; font-size:10px; padding:0 3px; }
+  .ag { background:#dbeafe; color:#2563eb; } .fe { background:#16a34a; color:#fff; } .nf2 { background:#fee2e2; color:#b91c1c; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; }
+  .cal .c { border-radius:8px; padding:4px; min-height:54px; background:#fff; font-size:11px; cursor:pointer; border:1px solid #e5e7eb; }
+  .cal .c.f { background:#fef3c7; } .cal .c.h { outline:2px solid #2563eb; }
+  .cal .c b { display:block; font-size:13px; } .cal .cab { text-align:center; color:#6b7280; font-weight:700; font-size:12px; }
+  .ev { display:flex; gap:8px; padding:7px 0; border-top:1px dashed #e5e7eb; align-items:flex-start; }
+  .ev .h { width:48px; color:#6b7280; font-size:13px; padding-top:6px; }
+  .evc { flex:1; background:#dbeafe; border-left:3px solid #2563eb; border-radius:6px; padding:6px 8px; font-size:14px; display:flex; gap:6px; align-items:center; }
+  .evc.ok { background:#dcfce7; border-color:#16a34a; }
+  .evc span { flex:1; }
+  .mini { border:0; background:none; font-size:15px; padding:2px 4px; }
+  .mini-ordem { width:34px; flex-shrink:0; border:1px solid #e5e7eb; border-radius:6px; padding:3px; font-size:13px; text-align:center; }
+  .bar { height:8px; background:#e5e7eb; border-radius:4px; overflow:hidden; margin:3px 0 8px; }
+  .bar i { display:block; height:100%; background:#16a34a; } .bar.r i { background:#b91c1c; }
+  .sug { border-radius:10px; padding:9px 10px; margin-bottom:6px; font-size:14px; display:flex; gap:8px; align-items:center; }
+  .sug span { flex:1; } .sug.descer { background:#dcfce7; } .sug.subir { background:#fee2e2; } .sug.tempo { background:#fef3c7; }
+  .sug button { border:0; border-radius:8px; padding:6px 9px; background:#fff; font-weight:700; font-size:12px; }
+  .arv .m { font-weight:700; } .arv .s { padding-left:16px; color:#6b7280; font-size:14px; }
+  .arv .s.p { color:#7c3aed; font-weight:600; }
+  .conf { display:flex; gap:5px; }
+  .conf button { width:34px; height:34px; border-radius:50%; border:1px solid #e5e7eb; background:#fff; }
+  .conf button.s { background:#16a34a; color:#fff; border-color:#16a34a; }
+  .conf button.x { background:#b91c1c; color:#fff; border-color:#b91c1c; }
+  .topo-c { display:flex; align-items:center; }
+  .corpo { flex:1; min-width:0; margin-right:10px; }
+  .filhas { margin-top:4px; }
+  .filha .ck { width:34px; height:34px; font-size:16px; }
+  .pilula { display:inline-block; font-size:15px; font-weight:700; padding:2px 10px; border-radius:99px; margin-bottom:4px; background:#dbeafe; color:#1e40af; font-variant-numeric:tabular-nums; }
+  .h-fut { background:#dbeafe; color:#1e40af; }
+  .h-logo { background:#fef3c7; color:#92400e; }
+  .h-agora { background:#16a34a; color:#fff; }
+  .h-atras { background:#b91c1c; color:#fff; }
+  .c-atras { border-color:#fca5a5; box-shadow:0 0 0 1px #fca5a5; }
+  .c-agora { border-color:#86efac; box-shadow:0 0 0 1px #86efac; }
+  .prox { display:flex; align-items:center; gap:12px; border-radius:14px; padding:12px 14px; margin-top:10px; color:#fff; background:#1e40af; cursor:pointer; }
+  .prox-agora { background:#15803d; } .prox-logo { background:#b45309; }
+  .prox-h { font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .prox small { display:block; font-size:11px; font-weight:700; letter-spacing:.06em; opacity:.9; }
+  .prox b { font-size:17px; }
+  .verm-fundo { background:#fee2e2; color:#b91c1c; }
+  .grupo { margin:18px 0 8px; padding:9px 12px; border-radius:10px; font-weight:800; font-size:16px; position:-webkit-sticky; position:sticky; top:0; z-index:4; box-shadow:0 2px 6px rgba(0,0,0,.08); }
+  .grupo small { font-weight:600; opacity:.7; }
+  .g-manha { background:#fff6c2; color:#8a6d00; } .g-tarde { background:#ffe2c6; color:#9a4a12; }
+  .g-noite { background:#d6ebff; color:#1d4f86; } .g-faxina { background:#ccfbf1; color:#115e59; } .g-outras { background:#f3f4f6; color:#374151; }
+  .escolha { margin-top:6px; font-size:14px; color:#1e40af; }
+  .escolha button { border:1px solid #bfdbfe; background:#eff6ff; color:#1e40af; border-radius:99px; padding:2px 9px; font-size:12px; margin-left:4px; }
+  .horas { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .horas span { font-size:12px; padding:2px 8px; border-radius:99px; background:#f3f4f6; color:#6b7280; }
+  .horas span.atual { background:#dbeafe; color:#1e40af; font-weight:700; } .horas span.feito { background:#dcfce7; color:#15803d; }
+  .destaque { display:flex; gap:8px; align-items:stretch; margin-top:10px; }
+  .destaque .prox { flex:1; margin-top:0; }
+  .alerta { border:0; border-radius:14px; background:#fee2e2; color:#b91c1c; font-size:22px; padding:0 14px; min-width:64px; }
+  .alerta b { font-size:18px; }
+  .btn[disabled] { opacity:.45; cursor:not-allowed; }
+  .btn small { font-weight:500; font-size:11px; }
+  .tem { margin-top:5px; font-size:15px; font-weight:600; color:#7c3aed; cursor:pointer; }
+  .obs { margin-top:7px; padding:7px 10px; border-radius:8px; background:#fff7c2; border-left:4px solid #eab308; color:#5b4600; font-size:15px; font-weight:600; line-height:1.4; }
+  .obs.longa { cursor:pointer; }
+  .obs-txt { max-height:2.8em; overflow:hidden; }
+  .obs .mais, .obs .menos { display:block; font-size:13px; color:#8a6d00; margin-top:2px; }
+  .obs .menos, .obs.aberta .mais { display:none; }
+  .obs.aberta .menos { display:block; }
+  .obs.aberta .obs-txt { max-height:none; }
+  .cantos { display:flex; flex-direction:column; gap:4px; }
+  .cantos .admbt { width:44px; height:34px; padding:0; font-size:16px; text-align:center; }
+  header.compacto #sub { display:none; }
+  header.compacto .seta { width:32px; height:32px; font-size:18px; }
+  header.compacto .topo { padding:6px 10px; }
+  header.compacto #titulo { font-size:15px; }
+  .clicavel { cursor:pointer; }
+  .parabens { border-radius:14px; padding:14px; margin-bottom:8px; background:#f3f4f6; display:flex; align-items:center; gap:14px; }
+  .parabens b { font-size:30px; } .parabens span { font-size:16px; font-weight:600; }
+  .parabens.bom { background:#dcfce7; color:#15803d; } .parabens.quase { background:#fef3c7; color:#92400e; }
+  .h-sem { background:#e5e7eb; color:#4b5563; }
+  .item.encerrada { background:#f3f4f6; }
+  .item.encerrada .n { color:#6b7280; }
+  details.secao { margin-top:14px; }
+  details.secao > summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; padding:8px 4px; font-size:14px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#4b5563; }
+  details.secao > summary::-webkit-details-marker { display:none; }
+  details.secao > summary .seta-sec:after { content:'ocultar ▴'; font-size:12px; text-transform:none; letter-spacing:0; color:#2563eb; }
+  details.secao:not([open]) > summary .seta-sec:after { content:'expandir ▾'; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#111827; color:#fff; padding:10px 16px;
+    border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; max-width:90%; }
+  #toast.on { opacity:1; }
+  body.carregando main { opacity:.5; pointer-events:none; }
+  #espera { display:none; position:fixed; top:0; right:0; bottom:0; left:0; z-index:40; background:rgba(255,255,255,.35); align-items:center; justify-content:center; }
+  body.carregando #espera { display:flex; }
+  .espera-caixa { background:#1d2330; color:#fff; border-radius:16px; padding:18px 26px; display:flex; flex-direction:column; align-items:center; box-shadow:0 8px 30px rgba(0,0,0,.3); }
+  .espera-caixa b { margin-top:10px; font-size:17px; }
+  .girando { width:42px; height:42px; border-radius:50%; border:5px solid rgba(255,255,255,.25); border-top-color:#fff; -webkit-animation:girar .8s linear infinite; animation:girar .8s linear infinite; }
+  @-webkit-keyframes girar { to { -webkit-transform:rotate(360deg); } }
+  @keyframes girar { to { transform:rotate(360deg); } }
+  details summary { cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="topo">
+    <button class="seta" id="ant" aria-label="Anterior">‹</button>
+    <div class="centro"><div id="titulo">Carregando…</div><div id="sub"></div></div>
+    <button class="seta" id="prox" aria-label="Próximo">›</button>
+    <div class="cantos"><button class="admbt" id="recolher" aria-label="Ocultar ou mostrar o cabeçalho">▴</button><button class="admbt" id="admbt" aria-label="Entrar como ADM">⚙️</button></div>
+  </div>
+  <nav id="nav"></nav>
+  <details class="legenda"><summary>❓ Legenda dos ícones</summary><div class="corpo">
+    ✔ Feita &nbsp;·&nbsp; ✕ Não feita &nbsp;·&nbsp; 🚫 Dispensada &nbsp;·&nbsp; ⏰ Adiar (só tarefas sem dia fixo, e só se ainda tiver dia disponível na semana/mês — vai pra próxima folga)<br>
+    🔒 Passou do prazo (ainda pode concluir, com desconto na pontuação) &nbsp;·&nbsp; ⏸ Adiada<br>
+    ⭐ Prioridade (quanto mais estrelas, maior a prioridade)<br>
+    🐟 Bem pontuada &nbsp;·&nbsp; ✝️ Abaixo da meta<br>
+    🔁 Reforço (lembrete: essa tarefa não foi concluída no dia anterior)<br>
+    🪣 Faxina casa &nbsp;·&nbsp; 🧹 Limpeza casa &nbsp;·&nbsp; 🔧 Finalização casa &nbsp;·&nbsp; 🩴 Pessoal folga &nbsp;·&nbsp; 👔 Pessoal trabalho &nbsp;·&nbsp; 👤 Pessoal<br>
+    🔄 (no aviso da faxina do dia) Escolher quais faxinas ficam encaixadas hoje — pode marcar mais de uma
+  </div></details>
+</header>
+<main id="conteudo"></main>
+<div id="modal" class="modal oculto"><div class="painel"><button class="fechar" onclick="fechar()">✕</button><div id="mc"></div></div></div>
+<div id="espera" role="status" aria-live="polite"><div class="espera-caixa"><div class="girando"></div><b id="msgEspera">Carregando…</b></div></div>
+<div id="barraTimer"></div>
+<div id="barraSel"></div>
+<div id="toast"></div>
+
+<script>
+/* Adaptador: faz o app falar com o Apps Script por fetch, no lugar de google.script.run. */
+(function () {
+  var API_URL = 'https://script.google.com/macros/s/AKfycbwjZopiIX_GvnVy4M1RdekpYby3imI0Xqk2Rsx6C_VZu97OC5n4dzGz0Blz74rov5Ro/exec';
+  var FUNCS = ['login','getDados','getFicha','concluir','desfazer','desfazerNao','desfazerAdiar','naoFiz','dispensar',
+    'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
+    'ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
+    'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm'];
+  function chamar(nome, args, ok, falha) {
+    fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita pré-verificação CORS
+      body: JSON.stringify({ fn: nome, args: args }),
+      redirect: 'follow'
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok) { if (ok) ok(j.dados); }
+      else if (falha) falha({ message: (j && j.erro) || 'Erro no servidor.' });
+    }).catch(function () {
+      if (falha) falha({ message: 'Sem conexão com o servidor. Tente de novo.' });
+    });
+  }
+  function runner(ok, falha) {
+    var r = {
+      withSuccessHandler: function (f) { return runner(f, falha); },
+      withFailureHandler: function (f) { return runner(ok, f); }
+    };
+    FUNCS.forEach(function (nome) {
+      r[nome] = function () { chamar(nome, Array.prototype.slice.call(arguments), ok, falha); };
+    });
+    return r;
+  }
+  window.google = { script: {} };
+  Object.defineProperty(window.google.script, 'run', { get: function () { return runner(null, null); } });
+})();
+</script>
+<script>
+const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
+const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const ORDEM_FOLHAS = ['Manhã', 'Faxina', 'Tarde', 'Noite'];
+const S ={ escolha: {}, aba: 'hoje', dia: null, hoje: null, token: lerLS('token'), dados: null, ag: 'semana', des: 'semana', progFiltro: '', prog: null, modoSelecao: false, selAcoes: {} };
+
+/* ---------------- utilidades ---------------- */
+function lerLS(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return MEM[k] || ''; } }
+function gravarLS(k, v) { MEM[k] = v; try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} }
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const js = s => esc(JSON.stringify(String(s)));
+const br = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
+function addDias(s, n) { const p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10); }
+function dSem(s) { const p = s.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); }
+function porExtenso(s) { return DIAS[dSem(s)] + ', ' + Number(s.slice(8)) + ' de ' + MESES[Number(s.slice(5, 7)) - 1]; }
+const hm = m => m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min';
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2500); }
+function abrir(html) { document.getElementById('mc').innerHTML = html; document.getElementById('modal').classList.remove('oculto'); }
+/** Pergunta de confirmação dentro do app (sem o endereço do Google que o navegador mostra). */
+function confirmar(titulo, texto, rotuloOk, acao) {
+  S.acaoConfirmar = acao;
+  abrir('<h2>' + esc(titulo) + '</h2>' + (texto ? '<p style="margin:6px 0 4px">' + esc(texto) + '</p>' : '') +
+    '<div class="grade2" style="margin-top:12px"><button class="btn sec" onclick="fechar()">Cancelar</button>' +
+    '<button class="btn ro" onclick="const f=S.acaoConfirmar;fechar();f()">' + esc(rotuloOk) + '</button></div>');
+}
+/** Pede um texto dentro do app. */
+function perguntar(titulo, rotulo, valor, rotuloOk, acao) {
+  S.acaoPerguntar = acao;
+  abrir('<h2>' + esc(titulo) + '</h2><label class="c">' + esc(rotulo) + '</label><input id="resposta" value="' + esc(valor || '') + '">' +
+    '<div class="grade2" style="margin-top:12px"><button class="btn sec" onclick="fechar()">Cancelar</button>' +
+    '<button class="btn ro" onclick="const f=S.acaoPerguntar,v=document.getElementById(\'resposta\').value;fechar();f(v)">' + esc(rotuloOk) + '</button></div>');
+  setTimeout(() => { const el = document.getElementById('resposta'); if (el) el.focus(); }, 50);
+}
+function fechar() { document.getElementById('modal').classList.add('oculto'); }
+document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') fechar(); };
+/** YouTube ou Google Drive → endereço do player para tocar dentro do app. */
+function urlVideo(u) {
+  u = String(u);
+  let m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([\w-]{11})/);
+  if (m) return 'https://www.youtube.com/embed/' + m[1] + '?rel=0&playsinline=1';
+  m = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?id=)([\w-]+)/);
+  if (m) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+  return '';
+}
+function urlImagem(u) { const m = String(u).match(/\/d\/([\w-]+)/) || String(u).match(/[?&]id=([\w-]+)/); return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w800' : u; }
+
+/** Aviso no centro da tela enquanto o servidor trabalha (conta chamadas simultâneas). */
+let pendentes = 0;
+function ocupado(liga, fn) {
+  pendentes = Math.max(0, pendentes + (liga ? 1 : -1));
+  if (liga) document.getElementById('msgEspera').textContent = /^get/.test(fn) ? 'Carregando…' : 'Salvando…';
+  document.body.classList.toggle('carregando', pendentes > 0);
+}
+function api(fn, ...args) {
+  ocupado(true, fn);
+  return new Promise((ok, erro) => {
+    google.script.run
+      .withSuccessHandler(r => { ocupado(false); ok(r); })
+      .withFailureHandler(e => {
+        ocupado(false);
+        if (/ADM/.test(e.message)) { S.token = ''; gravarLS('token', ''); montarNav(); }
+        toast('⚠️ ' + e.message); erro(e);
+      })[fn](...args);
+  });
+}
+
+/* ---------------- navegação ---------------- */
+/** Pinta o cabeçalho: manhã até 12:00, tarde até 18:00, noite depois. */
+function corPeriodo() {
+  const m = agoraMin();
+  document.querySelector('header').className = (m < 720 ? 'p-manha' : m < 1080 ? 'p-tarde' : 'p-noite') + (lerLS('cabecalho') === 'oculto' ? ' compacto' : '');
+}
+function montarNav() {
+  corPeriodo();
+  const adm = !!S.token;
+  // funcionário vê só Hoje, Agenda e Desempenho; as abas do ADM aparecem depois da senha
+  const abas = [['hoje', 'Hoje'], ['agenda', 'Agenda'], ['des', 'Desempenho']].concat(adm ? [['conf', 'Conferir'], ['prog', 'Programação'], ['disp', 'Dispensadas']] : []);
+  document.getElementById('nav').innerHTML = abas.map(a => '<button class="' + (S.aba === a[0] ? 'on' : '') + (['conf', 'prog', 'disp'].includes(a[0]) ? ' lk' : '') +
+    '" onclick="irAba(\'' + a[0] + '\')">' + a[1] + '</button>').join('');
+  const b = document.getElementById('admbt');
+  b.textContent = adm ? 'ADM ✓' : '⚙️';
+  b.className = 'admbt' + (adm ? ' on' : '');
+}
+function aplicarRecolher() {
+  const rec = lerLS('cabecalho') === 'oculto';
+  document.querySelector('header').classList.toggle('compacto', rec);
+  document.getElementById('recolher').textContent = rec ? '▾' : '▴';
+  fixarGrupos();
+}
+document.getElementById('recolher').onclick = () => { gravarLS('cabecalho', lerLS('cabecalho') === 'oculto' ? '' : 'oculto'); aplicarRecolher(); };
+document.getElementById('admbt').onclick = () => S.token ? sairAdm() : pedirSenha();
+document.getElementById('ant').onclick = () => mover(-1);
+document.getElementById('prox').onclick = () => mover(1);
+
+function mover(n) {
+  if (S.aba === 'agenda' && S.ag === 'mes') { const p = S.dia.split('-').map(Number); S.dia = new Date(Date.UTC(p[0], p[1] - 1 + n, 1)).toISOString().slice(0, 10); }
+  else if ((S.aba === 'agenda' && S.ag === 'semana') || (S.aba === 'des' && S.des === 'semana')) S.dia = addDias(S.dia, 7 * n);
+  else if (S.aba === 'des' && S.des === 'mes') { const p = S.dia.split('-').map(Number); S.dia = new Date(Date.UTC(p[0], p[1] - 1 + n, 1)).toISOString().slice(0, 10); }
+  else S.dia = addDias(S.dia, n);
+  carregar();
+}
+
+function irAba(a) {
+  if (['conf', 'prog'].includes(a) && !S.token) return pedirSenha(a);
+  S.aba = a; montarNav(); carregar();
+}
+
+function cabecalho(titulo, sub) {
+  mostrarTimer();
+  mostrarBarraSel();
+  document.getElementById('titulo').innerHTML = titulo;
+  document.getElementById('sub').textContent = sub || '';
+}
+
+function carregar() {
+  const d = S.dia;
+  if (S.aba === 'hoje') return api('getDados', d, S.token).then(r => { S.dados = r; S.dia = r.dia; S.hoje = r.hoje; telaHoje(); });
+  if (S.aba === 'agenda') return api('getAgenda', S.ag, d, S.token).then(telaAgenda);
+  if (S.aba === 'conf') return api('getConferencia', d, S.token).then(telaConf);
+  if (S.aba === 'des') return S.token ? api('getDesempenho', S.des, d, S.token).then(telaDes) : api('getDesempenhoFunc', S.des, d).then(telaDesFunc);
+  if (S.aba === 'prog') return api('getProgramacao', S.token).then(r => { S.prog = r; telaProg(); });
+  if (S.aba === 'disp') return api('getDispensadas', S.token).then(telaDispensadas);
+}
+
+/* ---------------- ADM ---------------- */
+function pedirSenha(depois) {
+  abrir('<h2>🔒 Entrar como ADM</h2><label class="c">Senha</label><input id="senha" type="password" inputmode="numeric" autocomplete="current-password">' +
+    '<button class="btn ro" onclick="entrar(' + js(depois || '') + ')">Entrar</button>');
+  setTimeout(() => document.getElementById('senha').focus(), 50);
+}
+function entrar(depois) {
+  api('login', document.getElementById('senha').value).then(t => {
+    S.token = t; gravarLS('token', t); fechar(); toast('ADM liberado ✓');
+    if (depois) S.aba = depois;
+    montarNav(); carregar();
+  });
+}
+function sairAdm() { S.token = ''; gravarLS('token', ''); if (['conf', 'prog'].includes(S.aba)) S.aba = 'hoje'; montarNav(); carregar(); toast('Saiu do ADM'); }
+
+/* ================= HOJE ================= */
+function feitaTotal(t) { return t.feitos + t.disp + t.nao >= t.esperado && t.esperado > 0; }
+function timer() { try { return JSON.parse(lerLS('timer') || 'null'); } catch (e) { return null; } }
+
+function telaHoje() {
+  const d = S.dados;
+  cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : ''));
+
+  const itens = d.itens;
+  const pend = itens.filter(t => !feitaTotal(t) && !encerrada(t)); // adiadas continuam aqui, no novo horário
+  const encerradas = itens.filter(t => !feitaTotal(t) && encerrada(t));
+  const feitas = itens.filter(t => t.feitos > 0);
+  const naoFeitas = itens.filter(t => t.nao + t.disp > 0);
+  const total = itens.reduce((s, t) => s + t.esperado, 0);
+  const cump = itens.reduce((s, t) => s + Math.min(t.feitos, t.esperado), 0);
+  const faltam = pend.reduce((s, t) => s + Math.max(0, t.esperado - t.feitos - t.disp - t.nao) * (t.tempo || 0), 0);
+
+  let h = '<div class="kpis"><div class="kpi"><b>' + cump + '/' + total + '</b><span>feitas</span></div>' +
+    '<div class="kpi"><b>' + (faltam ? '~' + hm(faltam) : '—') + '</b><span>faltam' + (faltam ? '' : ' (sem tempos)') + '</span></div>' +
+    '<div class="kpi"><b>' + (d.semanaPct == null ? '—' : (d.semanaPct >= d.meta ? '🐟 ' : '✝️ ') + d.semanaPct + '%') + '</b><span>semana</span></div></div>';
+
+  const palcoDe = {};
+  pend.forEach(t => { if (t.mae && pend.some(m => m.id === t.mae)) (palcoDe[t.mae] = palcoDe[t.mae] || []).push(t); });
+  const grupos = {};
+  pend.forEach(t => {
+    if (t.mae && palcoDe[t.mae] && palcoDe[t.mae].includes(t)) return;
+    const g = t.faxina ? 'Faxina' : (t.folha || 'Outras');
+    (grupos[g] = grupos[g] || []).push(t);
+  });
+
+  // Aviso FIXO da lavar roupa (igual o da faxina): aparece sempre, mesmo que o app ainda não tenha
+  // escolhido o dia da semana. Mostra o dia e se já foi feito (e em qual dia); abrir o aviso dá a opção
+  // de avisar que foi feito (hoje ou noutro dia) ou mudar o dia escolhido.
+  if (d.lavar) {
+    const l = d.lavar;
+    const nomeDia = dd => DIAS[dSem(dd)].split('-')[0].toLowerCase() + ' ' + br(dd);
+    const quando = !l.dia ? 'ainda sem dia essa semana' : l.dia === d.dia ? 'hoje' : nomeDia(l.dia);
+    // Quando já foi feito essa semana (ou ainda nem tem dia escolhido), mostra também uma prévia de
+    // quando deve ser a próxima — "previsão" porque o app só confirma o dia de verdade na hora de
+    // planejar aquela semana (pode mudar se a previsão do tempo mudar até lá).
+    const proxima = l.proxima ? ' · próxima: <b>' + nomeDia(l.proxima) + '</b> <i>(previsão)</i>' : '';
+    h += '<div class="aviso clicavel" onclick="verLavar()">🧺 ' + esc(l.nome) + ': <b>' + quando + '</b>' + (l.feito ? ' ✔ feito' : '') + proxima + ' ›</div>';
+  }
+  // Atalho pra faxina do dia: banner FIXO no topo (sempre aparece, mesmo em dia sem nenhuma faxina
+  // encaixada) — igual o de lavar roupa. Tocar no nome rola até a seção dela na lista normal (ver
+  // ORDEM_FOLHAS); o botão "Escolher" abre o seletor pra trocar ou encaixar mais de uma faxina no dia.
+  if (d.faxinas && d.faxinas.length) {
+    const faxHoje = grupos['Faxina'] || [];
+    const nomesFax = faxHoje.length ? faxHoje.map(x => x.nome).join(', ') : 'nenhuma encaixada hoje';
+    h += '<div class="aviso azul">🪣 Faxina do dia: ' +
+      (faxHoje.length ? '<b class="clicavel" onclick="irParaFaxina()">' + esc(nomesFax) + '</b> ›' : '<b>' + esc(nomesFax) + '</b>') +
+      ' <button class="mini" onclick="escolherFaxinas()" aria-label="Escolher faxinas do dia">🔄</button></div>';
+  }
+
+  h += destaque(pend);
+  h += '<h3>A fazer (' + pend.length + ')</h3>';
+  if (!pend.length) h += '<p class="vazio">Todas as tarefas concluídas 🙌</p>';
+  Object.keys(grupos).sort((a, b) => (ORDEM_FOLHAS.indexOf(a) + 9) % 9 - (ORDEM_FOLHAS.indexOf(b) + 9) % 9).forEach(g => {
+    if (Object.keys(grupos).length > 1) h += '<div class="grupo g-' + ({ 'Manhã': 'manha', 'Tarde': 'tarde', 'Noite': 'noite', 'Faxina': 'faxina' }[g] || 'outras') +
+      '"' + (g === 'Faxina' ? ' id="anc-faxina"' : '') + '>' +
+      ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxina encaixada' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
+    grupos[g].sort(ordenar).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
+  });
+
+  if (feitas.length) {
+    h += secao('feitas', '✔ Feito hoje', feitas.length, feitas.map(t => {
+      const info = t.feitosLista.map(f => f.hora + (f.minutos ? ' · levou ' + f.minutos + ' min' : '') + (f.opcao ? ' · ' + f.opcao : '')).join(' | ');
+      return '<div class="item ok"><div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + esc(t.nome) + '</div>' +
+        '<button class="ck" onclick="desfazer(' + js(t.id) + ')" aria-label="Desfazer">✔</button></div>' +
+        '<div class="tags">' + esc(info) + ' · toque no ✔ para desfazer</div></div>';
+    }).join(''));
+  }
+  if (encerradas.length) {
+    h += secao('encerradas', '🔒 Passaram do prazo', encerradas.length,
+      '<p class="tags">Passou do horário limite, mas ainda pode ser concluída — fica marcada com atraso (conta menos na pontuação).</p>' +
+      encerradas.map(t => '<div class="item encerrada"><div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + esc(t.nome) + '</div>' +
+        '<span class="pilula h-sem">🔒 ' + limitePadrao(t) + '</span></div>' + botoesRapidos(t) + '</div>').join(''));
+  }
+  // Separado em duas seções (antes vinha tudo junto em "Não feitas / dispensadas"): dispensar é a
+  // escapatória tranquila (doença, tarefa por engano etc.) e não precisa resolver nada na hora — mas
+  // ainda assim dá pra desfazer e voltar pro painel normal, ou (ADM) ir direto editar a tarefa.
+  const soNao = naoFeitas.filter(t => t.nao > 0);
+  const soDisp = naoFeitas.filter(t => t.disp > 0);
+  const acoesItem = t => '<div class="acoes">' +
+    '<button onclick="desfazerNao(' + js(t.id) + ')">↩ Desfazer</button>' +
+    (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
+  if (soNao.length) {
+    h += secao('naofeitas', '✕ Não feitas', soNao.length, soNao.map(t =>
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.join(' · ')) + '</div>' +
+      acoesItem(t) + '</div>').join(''));
+  }
+  if (soDisp.length) {
+    h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.join(' · ')) + '</div>' +
+      acoesItem(t) + '</div>').join(''));
+  }
+  // Tarefas que saíram do painel de hoje porque foram adiadas pra OUTRO DIA (ex.: "próxima folga") — sem
+  // essa seção elas ficariam invisíveis. Dá pra desfazer (volta pra hoje) se ainda não foi feita no dia
+  // pra onde foi; se já foi, só o ADM editando a tarefa resolve.
+  if (d.adiadas && d.adiadas.length) {
+    h += secao('adiadas', '⏰ Adiadas', d.adiadas.length, d.adiadas.map(a =>
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(a.nome) + '</div></div>' +
+      '<div class="tags">Foi pra ' + br(a.paraDia) + '</div>' +
+      '<div class="acoes">' +
+      '<button onclick="desfazerAdiar(' + js(a.id) + ')">↩ Trazer de volta pra hoje</button>' +
+      (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(a.id) + ')">✏️ Editar</button>' : '') +
+      '</div></div>').join(''));
+  }
+  document.getElementById('conteudo').innerHTML = h;
+  fixarGrupos();
+}
+
+/** Garante que a programação (lista de tarefas) está carregada antes de abrir o editor — a tela de
+ * edição usa S.prog.tarefas, que só vem carregado se o ADM já tiver passado pela aba Programação. */
+function editarGarantindo(id) {
+  if (S.prog && S.prog.tarefas) { editar(id); return; }
+  api('getProgramacao', S.token).then(r => { S.prog = r; editar(id); });
+}
+
+function desfazerAdiar(id) {
+  api('desfazerAdiar', id, S.dados.dia, S.token).then(r => { S.dados = r; telaHoje(); toast('↩ Trazida de volta pra hoje'); });
+}
+
+/** As faixas Manhã/Tarde/Noite grudam logo abaixo do cabeçalho. */
+function fixarGrupos() {
+  const alt = document.querySelector('header').offsetHeight;
+  const gs = document.querySelectorAll('.grupo');
+  for (let i = 0; i < gs.length; i++) gs[i].style.top = alt + 'px';
+}
+window.addEventListener('resize', fixarGrupos);
+
+/** Lista com botão de ocultar/expandir; começa aberta e lembra o que foi fechado até recarregar. */
+function secao(id, titulo, n, conteudo) {
+  S.fechada = S.fechada || {};
+  return '<details class="secao"' + (S.fechada[id] ? '' : ' open') + ' ontoggle="S.fechada[\'' + id + '\']=!this.open">' +
+    '<summary><span>' + titulo + ' (' + n + ')</span><span class="seta-sec"></span></summary>' + conteudo + '</details>';
+}
+
+function ordenar(a, b) {
+  const ha = horaAtual(a) || '99:99', hb = horaAtual(b) || '99:99';
+  return ha.localeCompare(hb) || (b.prioridade - a.prioridade) || a.nome.localeCompare(b.nome);
+}
+
+function atraso(t) {
+  let pior = 0;
+  t.feitosLista.forEach((f, i) => {
+    const h = t.horarios[i]; if (!h || S.dados.dia !== S.dados.hoje) return;
+    const m = (s => { const p = s.split(':').map(Number); return p[0] * 60 + p[1]; });
+    const d = m(f.hora) - m(h);
+    if (d > t.tolerancia) pior = Math.max(pior, d);
+  });
+  return pior;
+}
+
+/** Horário que vale agora: o novo horário de uma tarefa adiada, ou o próximo horário do padrão. */
+/** Horário que vale agora: o novo horário (adiada), o próximo horário do padrão ou, sem horário, o limite do período. */
+function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (t.esperado > t.feitos ? limitePadrao(t) : ''); }
+/** Tarefa sem horário: manhã e tarde vão até o limite da tarde; noite até o limite da noite. */
+function limitePadrao(t) { const l = S.dados.limites || {}; return t.folha === 'Noite' ? (l['Noite'] || '21:15') : (l['Tarde'] || '16:00'); }
+function ehLimite(t) { return !t.adiadoAte && !t.horarios[t.feitos]; }
+function agoraMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+function minDe(h) { const p = String(h).split(':').map(Number); return p[0] * 60 + (p[1] || 0); }
+
+/** Situação do próximo horário da tarefa: futuro, logo, agora ou atrasada. */
+function estadoHora(t) {
+  const h = horaAtual(t);
+  if (!h) return null;
+  if (S.dados.dia !== S.dados.hoje) return { h, cls: S.dados.dia < S.dados.hoje ? 'atras' : 'fut', txt: '' };
+  const dif = minDe(h) - agoraMin();
+  const lim = ehLimite(t);
+  if (dif > 60) return { h, cls: 'fut', txt: lim ? '' : 'em ' + hm(dif) };
+  if (dif > 0) return { h, cls: 'logo', txt: lim ? 'faltam ' + dif + ' min' : 'em ' + dif + ' min' };
+  if (-dif <= t.tolerancia) return { h, cls: 'agora', txt: 'agora' };
+  return { h, cls: 'atras', txt: '' };
+}
+
+/** Faixa no topo: o que fazer agora / a seguir e quantas estão atrasadas. */
+function destaque(pend) {
+  if (S.dados.dia !== S.dados.hoje) return '';
+  const comHora = pend.map(t => ({ t, e: estadoHora(t) })).filter(x => x.e).sort((a, b) => a.e.h.localeCompare(b.e.h));
+  const atras = comHora.filter(x => x.e.cls === 'atras');
+  const prox = comHora.find(x => x.e.cls !== 'atras' && !ehLimite(x.t));
+  let h = '<div class="destaque">';
+  if (prox) h += '<div class="prox prox-' + prox.e.cls + '" onclick="ficha(' + js(prox.t.id) + ')"><div class="prox-h">' + prox.e.h + '</div><div><small>' +
+    (prox.e.cls === 'agora' ? '⏰ AGORA' : '⏭ PRÓXIMA · ' + prox.e.txt) + '</small><b>' + (prox.t.prioridade ? '⭐'.repeat(prox.t.prioridade) + ' ' : '') + esc(prox.t.nome) + '</b></div></div>';
+  if (atras.length) h += '<button class="alerta" onclick="verAtrasadas()" aria-label="Ver tarefas que passaram do horário">⚠️ <b>' + atras.length + '</b></button>';
+  return h === '<div class="destaque">' ? '' : h + '</div>';
+}
+
+function verAtrasadas() {
+  const lista = S.dados.itens.filter(t => !feitaTotal(t) && !encerrada(t)).map(t => ({ t, e: estadoHora(t) })).filter(x => x.e && x.e.cls === 'atras')
+    .sort((a, b) => a.e.h.localeCompare(b.e.h));
+  abrir('<h2>⚠️ Passaram do horário</h2><p class="tags">' + lista.length + ' tarefa(s). Toque no ✔ quando fizer.</p>' +
+    lista.map(x => '<div class="linha"><span><span class="pilula h-atras">🕒 ' + x.e.h + '</span><br>' + esc(x.t.nome) + '</span>' +
+      '<button class="ck" onclick="fechar();clicarFeito(' + js(x.t.id) + ')" aria-label="Feito"></button></div>').join(''));
+}
+
+/** Atalho do banner "🪣 Faxina do dia": rola a tela até a seção da faxina encaixada na lista normal. */
+function irParaFaxina() {
+  const el = document.getElementById('anc-faxina');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/**
+ * Seletor de faxina(s) do dia (botão "🔄 Escolher" no banner fixo): mostra TODAS as faxinas existentes
+ * com caixinha marcada nas que já estão encaixadas hoje — pode marcar quantas quiser, sem limite (o limite
+ * de "Faxinas por dia" só vale pro app escolher sozinho). Ao salvar, manda a lista completa escolhida pro
+ * servidor, que ajusta só a diferença (ver definirFaxinasDoDia).
+ */
+function escolherFaxinas() {
+  const atuais = S.dados.itens.filter(x => x.faxina).map(x => x.id);
+  const opcoes = (S.dados.faxinas || []).map(f =>
+    '<label class="linha"><span>' + esc(f.nome) + '</span><input type="checkbox" value="' + esc(f.id) + '"' +
+    (atuais.includes(f.id) ? ' checked' : '') + '></label>').join('');
+  abrir('<h2>🪣 Faxina(s) do dia</h2><p class="tags">Marque quantas quiser encaixar hoje — pode ser mais de uma.</p>' +
+    '<div class="lista-check">' + opcoes + '</div><button class="btn ve" onclick="salvarFaxinas()">Salvar</button>');
+}
+function salvarFaxinas() {
+  const ids = Array.from(document.querySelectorAll('#mc input[type=checkbox]:checked')).map(el => el.value);
+  api('definirFaxinasDoDia', ids, S.dados.dia, S.token).then(r => { S.dados = r; fechar(); telaHoje(); toast('🪣 Faxina do dia atualizada'); });
+}
+
+function verLavar() {
+  const l = S.dados.lavar, cl = l.clima, hoje = S.dados.hoje;
+  let acoes = '';
+  if (!l.dia) {
+    // App ainda não escolheu o dia essa semana (ex.: semana apertada, sem previsão ainda) — deixa escolher
+    // manualmente mesmo assim.
+    acoes = '<div class="grade2" style="margin-top:12px">' +
+      '<button class="btn ve" onclick="confirmarLavagem(' + js(l.id) + ',' + js(hoje) + ',\'\')">✔ Lavei hoje</button>' +
+      '<button class="btn sec" onclick="perguntarDiaLavagem(' + js(l.id) + ',' + js(hoje) + ')">📅 Escolher outro dia</button>' +
+      '</div>';
+  } else if (!l.feito) {
+    acoes = '<div class="grade2" style="margin-top:12px">' +
+      (l.dia !== hoje ? '<button class="btn ve" onclick="confirmarLavagem(' + js(l.id) + ',' + js(hoje) + ',' + js(l.dia) + ')">✔ Lavei hoje</button>' : '') +
+      '<button class="btn sec" onclick="perguntarDiaLavagem(' + js(l.id) + ',' + js(l.dia) + ')">📅 Foi em outro dia</button>' +
+      '</div>';
+  } else {
+    // Já feito: ainda dá pra corrigir o dia (ex.: marcou "hoje" por engano, foi ontem).
+    acoes = '<div class="grade2" style="margin-top:12px"><button class="btn sec" onclick="perguntarDiaLavagem(' + js(l.id) + ',' + js(l.dia) + ')">📅 Corrigir o dia</button></div>';
+  }
+  abrir('<h2>🧺 ' + esc(l.nome) + '</h2>' +
+    (l.dia ? '<p style="font-size:19px;margin:6px 0"><b>' + esc(porExtenso(l.dia)) + '</b>' + (l.dia === hoje ? ' (hoje)' : '') + '</p>'
+      : '<p style="font-size:19px;margin:6px 0"><b>Ainda sem dia escolhido essa semana</b></p>') +
+    (cl ? '<div class="kpis"><div class="kpi"><b>' + cl.icone + '</b><span>previsão</span></div><div class="kpi"><b>' + cl.tmax + '°C</b><span>máxima</span></div><div class="kpi"><b>' + cl.chuva + '%</b><span>chance de chuva</span></div></div>' : '') +
+    '<p class="tags" style="margin-top:12px">O app escolhe a folga mais quente e com menos chance de chuva da semana. ' +
+    (l.feito ? '✔ Já foi feito, no dia ' + esc(porExtenso(l.dia)) + '.' : l.travado ? 'O dia já está confirmado.' : 'Pode mudar se a previsão mudar; o dia fica confirmado na véspera.') + '</p>' +
+    (l.proxima ? '<p class="tags" style="margin-top:4px">📅 Próxima lavagem (previsão): <b>' + esc(porExtenso(l.proxima)) + '</b> — só confirma mesmo na véspera.</p>' : '') +
+    acoes);
+}
+/** Marca "lavei" num dia específico (hoje ou outro), tirando o encaixe do dia agendado se for diferente. */
+function confirmarLavagem(id, diaFeito, diaAgendado) {
+  api('confirmarFeitaOutroDia', id, diaFeito, diaAgendado, S.token).then(r => {
+    S.dados = r; fechar(); telaHoje();
+    toast('✔ Registrado: lavou roupa ' + (diaFeito === S.dados.hoje ? 'hoje' : 'dia ' + br(diaFeito)));
+  });
+}
+/** Pede a data (até hoje) em que a lavagem foi feita fora do dia agendado. */
+function perguntarDiaLavagem(id, diaAgendado) {
+  S.acaoPerguntar = v => { if (v) confirmarLavagem(id, v, diaAgendado); };
+  abrir('<h2>📅 Em que dia foi lavado?</h2><label class="c">Data</label>' +
+    '<input id="resposta" type="date" value="' + esc(diaAgendado) + '" max="' + S.dados.hoje + '">' +
+    '<div class="grade2" style="margin-top:12px"><button class="btn sec" onclick="fechar()">Cancelar</button>' +
+    '<button class="btn ro" onclick="const f=S.acaoPerguntar,v=document.getElementById(\'resposta\').value;fechar();f(v)">Confirmar</button></div>');
+}
+
+function escolhaDe(t) { return t.opcoes ? (S.escolha[t.id] || t.opcoes.sugestao) : ''; }
+function complementoTxt(t) {
+  const base = t.complementoDe && item(t.complementoDe);
+  if (base && base.opcoes) { const e = escolhaDe(base); return base.opcoes.lista.map(o => o.nome).filter(n => n !== e).join(' + '); }
+  return t.complemento;
+}
+
+function cartao(t, filhas, filha) {
+  const eh = estadoHora(t);
+  const partes = [t.tags.join(' · '), t.esperado > 1 ? (t.feitos + '/' + t.esperado + ' hoje') : '',
+    t.semana.meta ? 'OK ' + t.semana.ok + '/' + t.semana.meta + ' na semana' : ''].filter(Boolean);
+  let extra = '';
+  if (t.opcoes) extra += '<div class="escolha">🚿 <b>' + esc(escolhaDe(t)) + '</b> <button onclick="trocarOpcao(' + js(t.id) + ')">🔄 trocar</button></div>';
+  const comp = complementoTxt(t);
+  if (comp) extra += '<div class="escolha">🧽 <b>' + esc(comp) + '</b></div>';
+  if (t.reforco) extra += '<div class="tags verm">🔁 Reforço</div>';
+  if (t.mae && !filha) extra += '<div class="tags roxo">⬆ subtarefa de ' + esc(t.maeNome) + '</div>';
+  if (t.obs) extra += t.obs.length > 110
+    ? '<div class="obs longa" onclick="this.classList.toggle(\'aberta\')"><div class="obs-txt">📌 ' + esc(t.obs).replace(/\n/g, '<br>') + '</div><span class="mais">ver mais ▾</span><span class="menos">ver menos ▴</span></div>'
+    : '<div class="obs">📌 ' + esc(t.obs).replace(/\n/g, '<br>') + '</div>';
+  const tem = [t.temFotos ? '📷 Fotos' : '', t.temVideo ? '▶️ Vídeo' : '', t.temPassos ? '📋 Passo a passo' : '', t.temDescricao ? '📝 Descrição' : ''].filter(Boolean);
+  if (tem.length) extra += '<div class="tem" onclick="ficha(' + js(t.id) + ')">' + tem.join(' · ') + ' ›</div>';
+  if (t.horarios.length > 1) extra += '<div class="horas">' + t.horarios.map((x, i) => '<span class="' + (i < t.feitos ? 'feito' : i === t.feitos ? 'atual' : '') + '">' + (i < t.feitos ? '✔ ' : '') + x + '</span>').join('') + '</div>';
+  const bt = [];
+  if (t.materiais.length) bt.push('<button onclick="verMateriais(' + js(t.id) + ')">🧰 Materiais</button>');
+  if (t.nSubs) bt.push('<button onclick="verSubs(' + js(t.id) + ')">📋 Subtarefas ' + t.nSubs + '</button>');
+  if (!t.temSubsPalco) bt.push('<button onclick="iniciar(' + js(t.id) + ')">▶ Iniciar</button>');
+  bt.push('<button onclick="mais(' + js(t.id) + ')" aria-label="Mais opções">⋯</button>');
+  const hora = eh ? '<span class="pilula h-' + eh.cls + '">🕒 ' + (ehLimite(t) ? 'até ' : '') + eh.h + (t.adiadoAte ? ' · ⏸ adiada' : '') + (eh.txt ? ' · ' + eh.txt : '') + '</span>' : '';
+  return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '">' +
+    '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) +
+    ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
+    '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
+    botoesRapidos(t) + '</div>' +
+    (filhas.length ? '<div class="filhas">' + filhas.sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
+}
+
+/**
+ * Cluster de ações rápidas de um item: ✔ feita · ✕ não feita · 🚫 dispensada · ⏰ adiar — tudo em um toque,
+ * sem tela de motivo/justificativa (ver naoFizDireto/dispensarDireto/adiarDireto).
+ * No modo de seleção múltipla (item 2), cada item ganha o MESMO cluster de 4 botões, mas tocando um deles
+ * só marca localmente qual ação essa tarefa vai levar (sem chamar o servidor ainda) — o botão escolhido fica
+ * destacado (classe "ok"). Tocar de novo no mesmo botão desmarca a tarefa. A pessoa pode ir escolhendo uma
+ * ação diferente para cada tarefa, no seu próprio ritmo, e só no fim toca em "Salvar" (ver mostrarBarraSel).
+ * Mãe com subtarefas no Palco (item 1): os botões continuam visíveis fora do modo de seleção, mas cada
+ * handler mostra um aviso — a mãe conclui sozinha, de forma automática, quando todas as subtarefas forem
+ * assinaladas; no modo de seleção ela nem aparece (não dá pra escolher ação pra ela).
+ */
+function botoesRapidos(t) {
+  if (S.modoSelecao) {
+    if (t.temSubsPalco) return '';
+    const atual = S.selAcoes[t.id] || '';
+    const bt = (acao, cls, label, emoji) => '<button class="ck' + cls + (atual === acao ? ' ok' : '') +
+      '" onclick="escolherAcaoItem(' + js(t.id) + ',' + js(acao) + ')" aria-label="' + label + '">' + emoji + '</button>';
+    return '<div class="rapidas">' +
+      bt('feita', '', 'Feita', '✔') +
+      bt('nao', ' nf', 'Não feita', '✕') +
+      bt('dispensada', ' di', 'Dispensada', '🚫') +
+      (t.podeAdiar ? bt('adiar', ' ad', 'Adiar', '⏰') : '') +
+      '</div>';
+  }
+  return '<div class="rapidas">' +
+    '<button class="ck" onclick="clicarFeito(' + js(t.id) + ')" aria-label="Feita">✔</button>' +
+    '<button class="ck nf" onclick="naoFizDireto(' + js(t.id) + ')" aria-label="Não feita">✕</button>' +
+    '<button class="ck di" onclick="dispensarDireto(' + js(t.id) + ')" aria-label="Dispensada">🚫</button>' +
+    (t.podeAdiar ? '<button class="ck ad" onclick="adiarDireto(' + js(t.id) + ')" aria-label="Adiar">⏰</button>' : '') +
+    '</div>';
+}
+
+const item = id => S.dados.itens.find(t => t.id === id);
+
+/* ----- timer ----- */
+function iniciar(id) {
+  const t = item(id);
+  gravarLS('timer', JSON.stringify({ id, nome: t.nome, tempo: t.tempo || 0, inicio: Date.now(), dia: S.dados.dia }));
+  mostrarTimer(); toast('▶ Cronômetro iniciado');
+}
+function pararTimer() { gravarLS('timer', ''); mostrarTimer(); }
+/** Barra do cronômetro fixa no rodapé, em qualquer aba. */
+function mostrarTimer() {
+  const tm = timer();
+  const el = document.getElementById('barraTimer');
+  document.body.classList.toggle('com-timer', !!tm);
+  if (!tm) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="andamento"><b id="relogio">0:00</b><span>' + esc(tm.nome) + (tm.tempo ? '<br>estimado ' + tm.tempo + ' min' : '') + '</span>' +
+    '<button onclick="concluirTimer()">✔ Concluir</button><button class="x" onclick="pararTimer()" aria-label="Cancelar cronômetro">✕</button></div>';
+  tique();
+}
+function tique() {
+  const el = document.getElementById('relogio'); const tm = timer();
+  if (!el || !tm) return;
+  const s = Math.floor((Date.now() - tm.inicio) / 1000);
+  el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+setInterval(tique, 1000);
+function concluirTimer() {
+  const tm = timer();
+  if (!tm) return;
+  if (S.aba !== 'hoje') { S.aba = 'hoje'; montarNav(); }
+  const t = S.dados && S.dados.dia === tm.dia ? item(tm.id) : null;
+  concluir(tm.id, t ? escolhaDe(t) : '');
+}
+
+/* ----- concluir ----- */
+/** Depois do horário limite (ou em dia que já passou) o funcionário não marca mais; o ADM pode. */
+function encerrada(t) {
+  if (S.dados.dia < S.dados.hoje) return true;
+  return S.dados.dia === S.dados.hoje && agoraMin() > minDe(limitePadrao(t));
+}
+/** Item 3: não bloqueia mais — só avisa que vai ficar marcada como atrasada (a pontuação é que sofre desconto). */
+function clicarFeito(id) {
+  const t = item(id);
+  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  const atrasada = t && encerrada(t);
+  concluir(id, t ? escolhaDe(t) : '', atrasada);
+}
+
+/**
+ * Seleção múltipla com AÇÃO POR ITEM (item 2 revisado): em vez de marcar vários e aplicar uma ação só pra
+ * todos, cada tarefa recebe sua PRÓPRIA ação (✔/✕/🚫/⏰) tocando direto nela — ver botoesRapidos/
+ * escolherAcaoItem. A barra do rodapé só mostra um resumo (quantas de cada ação já foram escolhidas) e
+ * um botão "Salvar", que manda tudo pro servidor de uma vez e mostra um aviso único no final
+ * (ex.: "2 adiadas e 1 feita").
+ */
+/** Barra fixa no rodapé (como a do cronômetro) enquanto o modo de seleção estiver ativo na tela Hoje. */
+function mostrarBarraSel() {
+  const el = document.getElementById('barraSel');
+  const ativo = S.aba === 'hoje';
+  document.body.classList.toggle('com-selecao', ativo);
+  if (!ativo) { el.innerHTML = ''; return; }
+  if (!S.modoSelecao) {
+    el.innerHTML = '<div class="barra-sel"><button class="sec" onclick="toggleSelecao()">☑️ Selecionar várias</button></div>';
+    return;
+  }
+  const vals = Object.values(S.selAcoes);
+  const n = vals.length;
+  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0 };
+  vals.forEach(a => cont[a]++);
+  const chip = (acao, emoji) => cont[acao] ? '<span class="chip-acao ' + acao + '">' + emoji + ' ' + cont[acao] + '</span>' : '';
+  const resumo = n ? (chip('feita', '✔') + chip('nao', '✕') + chip('dispensada', '🚫') + chip('adiar', '⏰'))
+    : 'Toque num ícone em cada tarefa';
+  el.innerHTML = '<div class="barra-sel"><button class="sec" onclick="toggleSelecao()">✕ Cancelar</button>' +
+    '<span class="resumo-sel">' + resumo + '</span>' +
+    '<button class="pri"' + (n ? '' : ' disabled') + ' onclick="salvarSelecao()">💾 Salvar' + (n ? ' (' + n + ')' : '') + '</button></div>';
+}
+function toggleSelecao() {
+  S.modoSelecao = !S.modoSelecao;
+  S.selAcoes = {};
+  telaHoje();
+}
+/** Escolhe (ou desmarca, se tocar de novo no mesmo ícone) a ação de UMA tarefa, só localmente. */
+function escolherAcaoItem(id, acao) {
+  if (S.selAcoes[id] === acao) delete S.selAcoes[id]; else S.selAcoes[id] = acao;
+  telaHoje();
+}
+const ROTULO_SING = { feita: 'tarefa feita', nao: 'tarefa marcada como não feita', dispensada: 'tarefa dispensada', adiar: 'tarefa adiada' };
+const ROTULO_PLUR = { feita: 'tarefas feitas', nao: 'tarefas marcadas como não feita', dispensada: 'tarefas dispensadas', adiar: 'tarefas adiadas' };
+/** Junta frases com vírgula e "e" antes da última: "1 tarefa feita, 2 tarefas adiadas e 1 dispensada". */
+function juntarFrases(partes) {
+  if (partes.length <= 1) return partes.join('');
+  return partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1];
+}
+function salvarSelecao() {
+  const itens = Object.keys(S.selAcoes).map(id => ({ id, acao: S.selAcoes[id] }));
+  if (!itens.length) return;
+  api('aplicarVarias', itens, S.dados.dia, S.token).then(r => {
+    S.dados = r.dados; S.selAcoes = {}; S.modoSelecao = false; telaHoje();
+    const partes = ['feita', 'nao', 'dispensada', 'adiar'].filter(a => r.contagem[a])
+      .map(a => r.contagem[a] + ' ' + (r.contagem[a] === 1 ? ROTULO_SING[a] : ROTULO_PLUR[a]));
+    if (partes.length) toast(juntarFrases(partes));
+    if (r.ignorados.length) {
+      const nomes = r.ignorados.map(id => { const t = S.dados.itens.find(x => x.id === id); return t ? t.nome : id; }).join(', ');
+      setTimeout(() => toast('⚠️ ' + r.ignorados.length + ' não pôde(puderam) ser aplicada(s): ' + nomes + ' (sem dia disponível ou tarefa de dia fixo)'), partes.length ? 2600 : 0);
+    }
+  });
+}
+function concluir(id, opcao, atrasada) {
+  const tm = timer();
+  let min = '';
+  const dia = tm && tm.id === id ? tm.dia : S.dados.dia;
+  if (tm && tm.id === id) { min = Math.max(1, Math.round((Date.now() - tm.inicio) / 60000)); gravarLS('timer', ''); mostrarTimer(); }
+  fechar();
+  api('concluir', id, dia, opcao, min, S.token).then(r => { S.dados = r; telaHoje();
+    toast((atrasada ? '✔ Feito (com atraso)' : '✔ Feito!') + (min ? ' (' + min + ' min)' : '')); });
+}
+function trocarOpcao(id) {
+  const t = item(id);
+  abrir('<h2>' + esc(t.nome) + '</h2><p class="tags">Escolha qual vai ser feito hoje</p>' +
+    t.opcoes.lista.map(o => '<button class="btn ' + (o.nome === escolhaDe(t) ? 'az' : 'sec') + '" onclick="S.escolha[' + js(id) + ']=' + js(o.nome) + ';fechar();telaHoje()">' +
+      esc(o.nome) + (o.feitaEm ? ' · feito ' + br(o.feitaEm) : ' · pendente') + '</button>').join(''));
+}
+function desfazerNao(id) {
+  const t = item(id);
+  confirmar('↩ Desfazer', 'Tirar "' + (t ? t.nome : 'esta tarefa') + '" de Não feitas?', 'Desfazer', () =>
+    api('desfazerNao', id, S.dados.dia, S.token).then(r => { S.dados = r; telaHoje(); toast('↩ Desfeito'); }));
+}
+function desfazer(id) {
+  const t = item(id);
+  confirmar('↩ Desfazer', 'Desmarcar "' + (t ? t.nome : 'esta tarefa') + '" como feita?', 'Desfazer', () =>
+    api('desfazer', id, S.dados.dia, S.token).then(r => { S.dados = r; telaHoje(); toast('↩ Desfeito'); }));
+}
+
+/* ----- consulta rápida ----- */
+function verMateriais(id) {
+  const t = item(id);
+  abrir('<h2>🧰 Materiais</h2><p class="tags">' + esc(t.nome) + '</p><ul class="l">' + t.materiais.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>');
+}
+function verSubs(id) {
+  const t = item(id);
+  const total = t.subs.reduce((s, x) => s + (x.tempo || 0), 0);
+  abrir('<h2>📋 Subtarefas</h2><p class="tags">' + esc(t.nome) + (total ? ' · total ' + total + ' min' : '') + '</p>' +
+    t.subs.map((s, i) => '<div class="linha" onclick="ficha(' + js(s.id) + ')" style="cursor:pointer"><span class="' + (s.posicao === 'Palco' ? 'roxo' : '') + '">' + (i + 1) + '. ' + (s.posicao === 'Palco' ? '⬆ ' : '') + esc(s.nome) + '</span><span class="tempo">' + (s.tempo ? s.tempo + '′' : '') + '</span></div>').join('') +
+    '<p class="tags">⬆ = no palco (marcar separado). Toque para ver a ficha.</p>' +
+    '<button class="btn sec" onclick="naoConsegui(' + js(id) + ')">Algum item não feito?</button>');
+}
+function naoConsegui(id) {
+  const t = item(id);
+  abrir('<h2>Avisar item não feito</h2><p class="tags">' + esc(t.nome) + '</p><label class="c">Qual item?</label><select id="subSel">' +
+    t.subs.map(s => '<option value="' + esc(s.id) + '">' + esc(s.nome) + '</option>').join('') + '</select>' +
+    '<label class="c">Motivo</label><input id="mot" placeholder="Ex.: falta de produto">' +
+    '<button class="btn ro" onclick="enviarAviso()">Enviar aviso</button>');
+}
+function enviarAviso() {
+  api('avisar', document.getElementById('subSel').value, S.dados.dia, document.getElementById('mot').value, S.token)
+    .then(r => { S.dados = r; fechar(); telaHoje(); toast('Aviso enviado ao ADM'); });
+}
+
+/* ----- ações rápidas: feita / não feita / dispensada / adiar — tudo em um toque, sem motivo ----- */
+/** Não feita, direto (sem tela de motivo). Mesmo aviso de clicarFeito para mãe com subtarefas (evita round-trip ao servidor). */
+function naoFizDireto(id) {
+  const t = item(id);
+  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  api('naoFiz', id, S.dados.dia, '', S.token).then(r => { S.dados = r; telaHoje(); toast('✕ Marcada como não feita'); });
+}
+/** Dispensada, direto (sem tela de motivo). */
+function dispensarDireto(id) {
+  const t = item(id);
+  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  api('dispensar', id, S.dados.dia, '', S.token).then(r => { S.dados = r; telaHoje(); toast('🚫 Dispensada'); });
+}
+/**
+ * Adiar, direto, sem tela de opções: só existe para tarefas flexíveis (Faxina/mensal/semanal sem
+ * dia fixo/clima) que ainda têm um dia disponível dentro do período (ver podeAdiarFlex_ no backend) —
+ * e vai direto para a próxima folga. Tarefas fixas do dia, ou flexíveis sem mais dia sobrando no
+ * período, não têm essa opção — fazer atrasada (com desconto) ou marcar "não feita" já cobre o caso.
+ */
+function adiarDireto(id) {
+  const t = item(id);
+  if (!t.podeAdiar) return;
+  const alvo = S.dados.proxFolga;
+  api('adiar', id, S.dados.dia, 'folga', '', S.token).then(r => {
+    S.dados = r; telaHoje();
+    toast('⏸ Adiada para a próxima folga: ' + DIAS[dSem(alvo)].split('-')[0] + ' ' + br(alvo));
+  });
+}
+/* ----- mais ações (o que não cabe no cluster de 4 botões do card) ----- */
+function mais(id) {
+  const t = item(id);
+  let h = '<h2>' + esc(t.nome) + '</h2>';
+  if (t.temSubsPalco) h += '<p class="tags roxo">Esta tarefa conclui automaticamente quando todas as subtarefas forem marcadas (Feita ou Não feita).</p>';
+  if (t.flex) h += '<label class="c">📅 Mudar para outro dia (até ' + br(t.fimPeriodo) + ')</label><input type="date" id="novoDia" min="' + S.dados.hoje + '" max="' + t.fimPeriodo + '"><button class="btn sec" onclick="mudarDia(' + js(id) + ')">Mudar dia</button>';
+  if (t.faxina) {
+    // Item 5: só oferece como alternativa faxinas elegíveis (não encaixadas hoje e ainda não feitas no período).
+    const elegiveis = S.dados.faxinas.filter(f => f.id !== id && (S.dados.faxinasElegiveis || []).includes(f.id));
+    if (elegiveis.length) {
+      h += '<label class="c">🔄 Trocar por outra faxina</label><select id="outraFax">' + elegiveis.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + '</option>').join('') + '</select>' +
+        '<button class="btn sec" onclick="trocar(' + js(id) + ')">Trocar</button>';
+    } else {
+      h += '<p class="tags">Nenhuma outra faxina disponível para troca hoje.</p>';
+    }
+  }
+  if (!t.flex && !t.faxina && !t.temSubsPalco) h += '<p class="tags">Nenhuma outra opção para esta tarefa.</p>';
+  abrir(h);
+}
+function mudarDia(id) {
+  const para = document.getElementById('novoDia').value;
+  if (!para) return toast('Escolha a data');
+  api('mudarDia', id, S.dados.dia, para, S.token).then(r => { S.dados = r; fechar(); telaHoje(); toast('📅 Movida para ' + br(para)); });
+}
+function trocar(id) {
+  const novo = document.getElementById('outraFax').value;
+  const atuais = S.dados.itens.filter(x => x.faxina).map(x => x.id);
+  const novos = atuais.filter(x => x !== id).concat([novo]);
+  api('definirFaxinasDoDia', novos, S.dados.dia, S.token).then(r => { S.dados = r; fechar(); telaHoje(); toast('🔄 Trocada'); });
+}
+
+/* ----- ficha ----- */
+function ficha(id) {
+  api('getFicha', id).then(f => {
+    let h = '<h2>' + esc(f.nome) + '</h2><div class="tags">' + esc(f.tags.join(' · ')) + '</div>';
+    if (f.maeNome) h += '<div class="tags roxo">' + (f.posicao === 'Palco' ? '⬆ no palco · ' : 'bastidor · ') + 'subtarefa de ' + esc(f.maeNome) + '</div>';
+    h += '<div class="tags">' + esc(f.freqTxt) + (f.horarios.length ? ' · 🕒 ' + f.horarios.join(', ') : '') + (f.tolerancia ? ' · tolerância ' + f.tolerancia + ' min' : '') + '</div>';
+    h += '<div class="kpis k2" style="margin-top:8px"><div class="kpi"><b>⏱ ' + (f.tempo ? f.tempo + ' min' : '—') + '</b><span>estimado' + (f.tempoAuto ? ' (soma das subtarefas)' : '') + '</span></div>' +
+      '<div class="kpi"><b>' + (f.mediaReal ? f.mediaReal + ' min' : '—') + '</b><span>média real' + (f.nReal ? ' (' + f.nReal + ' vezes)' : '') + '</span></div></div>';
+    if (f.fotoAntes || f.fotoDepois) h += '<h3>Referência</h3><div class="fotos">' + [['📷 Antes', f.fotoAntes], ['✨ Depois (como deve ficar)', f.fotoDepois]].map(x =>
+      '<figure>' + (x[1] ? '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener"><img src="' + esc(urlImagem(x[1])) + '" alt=""></a>' : '<div class="semfoto">sem foto</div>') + x[0] + '</figure>').join('') + '</div>';
+    if (f.video) {
+      const emb = urlVideo(f.video);
+      if (emb) h += '<h3>▶️ Vídeo demonstrativo</h3><div class="video"><iframe src="' + esc(emb) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+      h += '<a class="btn sec" href="' + esc(f.video) + '" target="_blank" rel="noopener">' + (emb ? 'Abrir vídeo em tela cheia' : '▶️ Ver vídeo demonstrativo') + '</a>';
+    }
+    if (f.obs) h += '<div class="obs aberta" style="margin-top:10px">📌 ' + esc(f.obs).replace(/\n/g, '<br>') + '</div>';
+    if (f.descricao) h += '<h3>📝 Descrição</h3><div>' + esc(f.descricao).replace(/\n/g, '<br>') + '</div>';
+    if (f.materiais.length) h += '<h3>🧰 Materiais</h3><ul class="l">' + f.materiais.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>';
+    if (f.passos.length) h += '<h3>📋 Passo a passo</h3><ol class="l">' + f.passos.map(m => '<li>' + esc(m) + '</li>').join('') + '</ol>';
+    if (f.subs.length) h += '<h3>Subtarefas</h3>' + f.subs.map((s, i) => '<div class="linha" onclick="ficha(' + js(s.id) + ')" style="cursor:pointer"><span class="' + (s.posicao === 'Palco' ? 'roxo' : '') + '">' + (i + 1) + '. ' + (s.posicao === 'Palco' ? '⬆ ' : '') + esc(s.nome) + '</span><span class="tempo">' + (s.tempo ? s.tempo + '′' : '') + '</span></div>').join('');
+    if (f.maeId) h += '<button class="btn sec" onclick="ficha(' + js(f.maeId) + ')">← Ver tarefa mãe</button>';
+    if (S.token) h += '<button class="btn ro" onclick="fechar();editar(' + js(f.id) + ')">✏️ Editar (ADM)</button>';
+    abrir(h);
+  });
+}
+
+/* ================= AGENDA ================= */
+function telaAgenda(r) {
+  S.agendaDados = r;
+  const sub = '<div class="sub">' + [['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(x => '<button class="' + (S.ag === x[0] ? 'on' : '') + '" onclick="S.ag=\'' + x[0] + '\';carregar()">' + x[1] + '</button>').join('') + '</div>';
+  let h = sub;
+  if (r.tipo === 'dia') {
+    cabecalho(esc(porExtenso(r.dia)) + (r.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'), 'Agenda do dia' + (r.clima ? ' · ' + r.clima.icone + ' ' + r.clima.tmax + '°C · ' + r.clima.chuva + '% chuva' : ''));
+    const slots = [], sem = [];
+    r.itens.forEach(t => {
+      if (t.horarios.length) t.horarios.forEach((hr, i) => slots.push({ t, hr, ok: t.feitos > i }));
+      else sem.push(t);
+    });
+    slots.sort((a, b) => a.hr.localeCompare(b.hr) || (b.t.prioridade - a.t.prioridade));
+    if (!slots.length && !sem.length) h += '<p class="vazio">Nada agendado.</p>';
+    slots.forEach(s => {
+      h += '<div class="ev"><div class="h">' + s.hr + '</div><div class="evc' + (s.ok ? ' ok' : '') + '"><span>' + (s.ok ? '✔ ' : '') + (s.t.prioridade ? '⭐'.repeat(s.t.prioridade) + ' ' : '') + esc(s.t.nome) +
+        (s.t.maeNome ? ' <small class="roxo">⬆</small>' : '') + (s.t.tempo ? ' <small class="tags">⏱ ' + s.t.tempo + '′</small>' : '') + '</span>' + botoesAgenda(s.t, r.dia) + '</div></div>';
+    });
+    if (sem.length) {
+      h += '<h3>Sem horário</h3>';
+      sem.forEach(t => { h += '<div class="ev"><div class="h">—</div><div class="evc' + (t.feitos >= t.esperado ? ' ok' : '') + '"><span>' + (t.faxina ? '🪣 ' : '') + esc(t.nome) + (t.tempo ? ' <small class="tags">⏱ ' + t.tempo + '′</small>' : '') + '</span>' + botoesAgenda(t, r.dia) + '</div></div>'; });
+    }
+    if (r.adm) h += '<p class="tags">✏️ muda o horário só deste dia · 🗑 tira só deste dia. O padrão fica na Programação.</p>';
+  } else if (r.tipo === 'semana') {
+    cabecalho('Agenda da semana', r.semana.numero + 'ª semana · ' + br(r.semana.ini) + ' → ' + br(r.semana.fim));
+    // sempre as mesmas 5 linhas no cabeçalho, com ou sem previsão do tempo
+    h += '<div class="tab"><table><thead><tr><th class="tl">Tarefa</th>' + r.dias.map(d => '<th>' + DIAS_C[dSem(d.d)] + '<br>' + d.d.slice(8) + '<br>' + (d.folga ? '🏖️' : '💼') +
+      '<br>' + (d.clima ? d.clima.icone : '&nbsp;') + '<br><small>' + (d.clima ? d.clima.tmax + '°' : '&nbsp;') + '</small></th>').join('') + '<th>OK</th></tr></thead><tbody>';
+    r.linhas.forEach(l => {
+      h += '<tr><td class="tl' + (l.sub ? ' roxo' : '') + '">' + (l.sub ? '⬆ ' : '') + esc(l.nome) + '</td>' + l.cel.map((c, i) => {
+        const d = r.dias[i].d;
+        let v = '';
+        if (c.f >= c.e && c.f) v = '<span class="dot fe">✔' + (c.f > 1 ? c.f : '') + '</span>';
+        else if (c.e && d < r.hoje) v = '<span class="dot nf2">✕</span>';
+        else if (c.e) v = '<span class="dot ag">' + (c.h ? c.h.slice(0, 5) : '•') + '</span>';
+        const click = r.adm ? ' onclick="celula(' + js(l.id) + ',' + js(d) + ',' + (c.e ? -1 : 1) + ')" style="cursor:pointer"' : '';
+        return '<td' + click + '>' + v + '</td>';
+      }).join('') + '<td><b>' + l.ok + '/' + l.meta + '</b></td></tr>';
+    });
+    h += '</tbody></table></div><p class="tags">🔵 agendado (horário) · ✔ feito · ✕ não feito' + (r.adm ? ' · ADM: toque numa célula para agendar ou tirar só naquele dia' : '') + '</p>';
+  } else {
+    const p = r.mes.split('-');
+    cabecalho(MESES[Number(p[1]) - 1][0].toUpperCase() + MESES[Number(p[1]) - 1].slice(1) + ' ' + p[0], 'Agenda do mês · 🏖️ folga em amarelo');
+    h += '<div class="cal">' + ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => '<div class="cab">' + x + '</div>').join('');
+    const vazio = (dSem(r.dias[0].d) + 6) % 7;
+    for (let i = 0; i < vazio; i++) h += '<div></div>';
+    r.dias.forEach(d => {
+      const info = d.pct != null ? (d.pct >= r.meta ? '🐟 ' : '✝️ ') + d.pct + '%' : d.n ? d.n + ' tarefas' : '';
+      h += '<div class="c' + (d.folga ? ' f' : '') + (d.d === r.hoje ? ' h' : '') + '" onclick="S.dia=' + js(d.d) + ';S.ag=\'dia\';carregar()"><b>' + Number(d.d.slice(8)) + ' ' + (d.clima || '') + '</b>' +
+        esc(info) + (d.lavar ? '<br>🧺' : '') + (d.faxinas ? ' 🪣' + d.faxinas : '') + '</div>';
+    });
+    h += '</div><p class="tags">🧺 lavar roupa · 🪣 faxinas encaixadas · toque num dia para abrir.</p>';
+  }
+  document.getElementById('conteudo').innerHTML = h;
+}
+function botoesAgenda(t, dia) {
+  let b = '';
+  if (S.agendaDados.adm) b += '<button class="mini" onclick="editarHorario(' + js(t.id) + ',' + js(dia) + ',' + js(t.horarios.join('; ')) + ')">✏️</button><button class="mini" onclick="celula(' + js(t.id) + ',' + js(dia) + ',-1)">🗑</button>';
+  if (t.flex && dia >= S.agendaDados.hoje) b += '<button class="mini" onclick="moverAgenda(' + js(t.id) + ',' + js(dia) + ')">📅</button>';
+  return b;
+}
+function editarHorario(id, dia, atual) {
+  perguntar('✏️ Horário só de ' + br(dia), 'Horários (ex.: 09:00; 15:00). Vazio = sem horário.', atual, 'Salvar', v =>
+    api('ajustarHorario', id, dia, v, S.token).then(telaAgenda));
+}
+function celula(id, dia, delta) {
+  confirmar(delta > 0 ? '📅 Agendar' : '🗑 Tirar da agenda', delta > 0 ? 'Agendar esta tarefa em ' + br(dia) + '?' : 'Tirar esta tarefa de ' + br(dia) + '?',
+    delta > 0 ? 'Agendar' : 'Tirar', () => api('agendar', id, dia, delta, S.token).then(carregar));
+}
+function moverAgenda(id, dia) {
+  abrir('<h2>📅 Mudar dia</h2><input type="date" id="novoDia" min="' + S.agendaDados.hoje + '"><button class="btn az" onclick="api(\'mudarDia\',' + js(id) + ',' + js(dia) + ',document.getElementById(\'novoDia\').value,S.token).then(()=>{fechar();carregar()})">Mudar</button>');
+}
+
+/* ================= CONFERÊNCIA ================= */
+function telaConf(r) {
+  S.confDados = r;
+  S.marcas = {};
+  cabecalho(esc(porExtenso(r.dia)), 'Conferência do ADM · confira o que quiser');
+  let h = '';
+  if (!r.lista.length) h += '<p class="vazio">Nenhuma tarefa feita neste dia.</p>';
+  r.lista.forEach(t => {
+    S.marcas[t.id] = t.conf;
+    t.subs.forEach(s => { S.marcas[s.id] = s.conf; });
+    h += '<div class="item"><div class="l1"><div class="n">' + esc(t.nome) + '</div>' + botoesConf(t.id) + '</div><div class="tags">' + esc(t.feitos.join(' | ')) + '</div>';
+    t.subs.forEach(s => {
+      h += '<div class="linha"><span class="' + (s.posicao === 'Palco' ? 'roxo' : '') + '">' + (s.posicao === 'Palco' ? '⬆ ' : '') + esc(s.nome) +
+        (s.avisos.length ? '<br><small class="verm">⚠ ' + esc(s.avisos.join(', ')) + '</small>' : '') + '</span>' + botoesConf(s.id) + '</div>';
+    });
+    h += '</div>';
+  });
+  if (r.lista.length) h += '<button class="btn ro" onclick="salvarConf()">Salvar conferência</button>';
+  document.getElementById('conteudo').innerHTML = h;
+}
+function botoesConf(id) {
+  const v = S.marcas[id];
+  return '<span class="conf" id="cf_' + esc(id) + '"><button class="' + (v === true ? 's' : '') + '" onclick="marcar(' + js(id) + ',true)">✔</button><button class="' + (v === false ? 'x' : '') + '" onclick="marcar(' + js(id) + ',false)">✕</button></span>';
+}
+function marcar(id, ok) {
+  S.marcas[id] = S.marcas[id] === ok ? null : ok;
+  document.getElementById('cf_' + id).outerHTML = botoesConf(id);
+}
+function salvarConf() {
+  const marcas = Object.keys(S.marcas).map(id => ({ id, ok: S.marcas[id] }));
+  api('conferir', S.confDados.dia, marcas, S.token).then(r => { telaConf(r); toast('Conferência salva ✓'); });
+}
+
+/* ================= DESEMPENHO ================= */
+function telaDes(r) {
+  const nomes = { dia: 'Dia', semana: 'Semana', mes: 'Mês' };
+  cabecalho('Desempenho', nomes[r.periodo] + ': ' + (r.a === r.b ? br(r.a) : br(r.a) + ' → ' + br(r.b)));
+  let h = '<div class="sub">' + Object.keys(nomes).map(k => '<button class="' + (S.des === k ? 'on' : '') + '" onclick="S.des=\'' + k + '\';carregar()">' + nomes[k] + '</button>').join('') + '</div>';
+  const peixe = p => p == null ? '—' : (p >= r.meta ? '🐟 ' : '✝️ ') + p + '%';
+  const dif = r.pct != null && r.pctAnterior != null ? r.pct - r.pctAnterior : null;
+  h += '<div class="kpis k4"><div class="kpi"><b>' + peixe(r.pct) + '</b><span>cumprimento (meta ' + r.meta + '%)</span></div>' +
+    '<div class="kpi"><b>' + (r.pontualidade == null ? '—' : r.pontualidade + '%') + '</b><span>no horário</span></div>' +
+    '<div class="kpi"><b>' + (dif == null ? '—' : (dif >= 0 ? '↑ +' : '↓ ') + dif + '%') + '</b><span>vs. ' + r.rotulo + '</span></div>' +
+    '<div class="kpi"><b>🔥 ' + r.sequencia + '</b><span>dias seguidos ≥ ' + r.meta + '%</span></div></div>';
+  if (r.tempoDif != null) h += '<div class="aviso azul">⏱ Tempo real ' + (r.tempoDif >= 0 ? '+' : '') + r.tempoDif + '% em relação ao estimado</div>';
+
+  if (r.sugestoes.length) {
+    h += '<h3>Sugestões do sistema</h3>';
+    r.sugestoes.forEach(s => {
+      const bt = s.tipo === 'descer' ? '<button onclick="palco(' + js(s.id) + ',\'Bastidor\',' + js(s.texto) + ')">⬇ Descer</button>'
+        : s.tipo === 'subir' ? '<button onclick="palco(' + js(s.id) + ',\'Palco\',' + js(s.texto) + ')">⬆ Subir</button>'
+        : '<button onclick="editar(' + js(s.id) + ')">⏱ Ajustar</button>';
+      h += '<div class="sug ' + s.tipo + '"><span>' + (s.tipo === 'descer' ? '🟢' : s.tipo === 'subir' ? '🔴' : '⏱') + ' <b>' + esc(s.nome) + '</b>: ' + esc(s.texto) + '</span>' + bt + '</div>';
+    });
+  }
+  if (r.periodo !== 'dia' && r.dias.length > 1) {
+    h += '<h3>Dia a dia</h3><div style="display:flex;gap:2px;align-items:flex-end;height:70px">' + r.dias.map(d =>
+      '<div title="' + br(d.d) + ': ' + (d.pct == null ? '—' : d.pct + '%') + '" style="flex:1;background:' + (d.pct == null ? '#e5e7eb' : d.pct >= r.meta ? '#16a34a' : '#b91c1c') +
+      ';height:' + Math.max(4, d.pct || 0) + '%;border-radius:3px 3px 0 0"></div>').join('') + '</div>';
+  }
+  h += '<h3>Por tag</h3>';
+  r.tags.forEach(t => { h += '<div class="linha" style="border:0;padding:2px 0"><span>' + esc(t.tag) + '</span><span>' + peixe(t.pct) + '</span></div><div class="bar' + (t.pct < r.meta ? ' r' : '') + '"><i style="width:' + t.pct + '%"></i></div>'; });
+  if (r.atencao.length) { h += '<h3>Precisam de atenção ✝️</h3>'; r.atencao.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '% (' + t.f + '/' + t.e + ')' + (t.motivo ? ' · "' + esc(t.motivo) + '"' : '') + '</span></div>'; }); }
+  if (r.melhores.length) { h += '<h3>Melhores 🐟</h3>'; r.melhores.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '%</span></div>'; }); }
+  if (r.adiadas.length) { h += '<h3>Mais adiadas ⏸</h3>'; r.adiadas.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.adiada + 'x</span></div>'; }); }
+  h += '<button class="btn az" onclick="api(\'sincronizarAgendaAdm\',S.token).then(n=>toast(\'📅 Google Agenda: \'+n+\' eventos\'))">📅 Sincronizar Google Agenda</button>';
+  document.getElementById('conteudo').innerHTML = h;
+}
+function telaDesFunc(r) {
+  const nomes = { dia: 'Dia', semana: 'Semana', mes: 'Mês' };
+  cabecalho('Meu desempenho', nomes[r.periodo] + ': ' + (r.a === r.b ? br(r.a) : br(r.a) + ' → ' + br(r.b)));
+  let h = '<div class="sub">' + Object.keys(nomes).map(k => '<button class="' + (S.des === k ? 'on' : '') + '" onclick="S.des=\'' + k + '\';carregar()">' + nomes[k] + '</button>').join('') + '</div>';
+  const ok = r.pct != null && r.pct >= r.meta;
+  h += '<div class="parabens ' + (r.pct == null ? '' : ok ? 'bom' : 'quase') + '"><b>' + (r.pct == null ? '—' : (ok ? '🐟 ' : '💪 ') + r.pct + '%') + '</b><span>' +
+    (r.pct == null ? 'Ainda sem tarefas registradas neste período.' : ok ? 'Tarefas em dia.' : 'Falta pouco para a meta de ' + r.meta + '%.') + '</span></div>';
+  const dif = r.pct != null && r.pctAnterior != null ? r.pct - r.pctAnterior : null;
+  h += '<div class="kpis"><div class="kpi"><b>' + (r.feitas || 0) + '</b><span>tarefas feitas</span></div>' +
+    '<div class="kpi"><b>🔥 ' + r.sequencia + '</b><span>dias seguidos</span></div>' +
+    '<div class="kpi"><b>' + (dif == null ? '—' : (dif >= 0 ? '↑ +' : '↓ ') + dif + '%') + '</b><span>vs. ' + r.rotulo + '</span></div></div>';
+  if (r.periodo !== 'dia' && r.dias.length > 1) {
+    h += '<h3>Dia a dia</h3><div style="display:flex;gap:3px;align-items:flex-end;height:70px">' + r.dias.map(d =>
+      '<div title="' + br(d.d) + '" style="flex:1;background:' + (d.pct == null ? '#e5e7eb' : d.pct >= r.meta ? '#16a34a' : '#f59e0b') + ';height:' + Math.max(4, d.pct || 0) + '%;border-radius:3px 3px 0 0"></div>').join('') + '</div>';
+  }
+  if (r.melhores.length) { h += '<h3>⭐ Destaques</h3>'; r.melhores.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '%</span></div>'; }); }
+  if (r.caprichar.length) { h += '<h3>💪 Pontos de atenção</h3>'; r.caprichar.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '%</span></div>'; }); }
+  document.getElementById('conteudo').innerHTML = h;
+}
+
+function palco(id, para, motivo) {
+  api('moverPalco', id, para, motivo, S.token).then(() => { toast(para === 'Palco' ? '⬆ Subiu para o palco' : '⬇ Desceu para o bastidor'); carregar(); });
+}
+
+/* ================= PROGRAMAÇÃO ================= */
+function telaProg() {
+  const p = S.prog;
+  cabecalho('Programação', p.tarefas.length + ' tarefas · padrão fixo');
+  const tags = [...new Set(p.tarefas.filter(t => !t.mae).map(t => t.tag1).filter(Boolean))].sort();
+  let h = '<div class="chips"><button class="chip' + (!S.progFiltro ? ' on' : '') + '" onclick="S.progFiltro=\'\';telaProg()">Todas</button>' +
+    tags.map(t => '<button class="chip' + (S.progFiltro === t ? ' on' : '') + '" onclick="S.progFiltro=' + js(t) + ';telaProg()">' + esc(t) + '</button>').join('') + '</div>';
+  h += '<div class="grade2" style="margin-top:8px"><button class="btn ve" onclick="editar(\'\')">＋ Nova tarefa</button><button class="btn sec" onclick="configTela()">⚙️ Configurações do app</button></div>';
+  const maes = p.tarefas.filter(t => !t.mae && (!S.progFiltro || t.tag1 === S.progFiltro));
+  ['Manhã', 'Tarde', 'Noite', 'Faxina', ''].forEach(fl => {
+    const lista = maes.filter(t => (t.folha || '') === fl);
+    if (!lista.length) return;
+    h += '<h3>' + (fl || 'Sem folha') + '</h3><div class="item arv">';
+    lista.forEach(t => {
+      h += '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + (t.ativa ? '' : '⏸ ') + ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) + '</span><span class="tempo">' + esc(t.vezes + 'x' + (t.freq || '')) + (t.tempoCalc ? ' · ' + t.tempoCalc + '′' : '') + '</span>' +
+        '<button class="mini" title="Nova subtarefa" onclick="editar(\'\',' + js(t.id) + ')">＋</button></div>';
+      p.tarefas.filter(s => s.mae === t.id).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach(s => {
+        const pal = s.posicao === 'Palco';
+        h += '<div class="linha s' + (pal ? ' p' : '') + '"><input class="mini-ordem" type="number" value="' + esc(s.ordem || 0) + '" title="Sequência" onchange="mudarOrdemProg(' + js(s.id) + ',this.value)">' +
+          '<span onclick="editar(' + js(s.id) + ')" style="cursor:pointer;flex:1">' + (pal ? '⬆ ' : '↳ ') + esc(s.nome) + '</span>' +
+          '<button class="mini" onclick="palcoProg(' + js(s.id) + ',' + js(pal ? 'Bastidor' : 'Palco') + ')">' + (pal ? '⬇ descer' : '⬆ subir') + '</button></div>';
+      });
+    });
+    h += '</div>';
+  });
+  if (p.historico.length) h += '<h3>Histórico subir/descer</h3>' + p.historico.map(x => '<div class="tags">' + x.data + ' · ' + (x.para === 'Palco' ? '⬆ ' : '⬇ ') + esc(x.nome) + (x.motivo ? ': ' + esc(x.motivo) : '') + '</div>').join('');
+  document.getElementById('conteudo').innerHTML = h;
+}
+/**
+ * Painel ADM "Dispensadas": não é pra resolver toda dispensa (uma isolada — doente, imprevisto — não
+ * precisa de nada, é só o escape normal). É pra chamar atenção pro PADRÃO: a mesma tarefa sendo dispensada
+ * repetidas vezes nos últimos 30 dias é sinal de que ela está mal configurada, não se aplica mais ou foi
+ * cadastrada por engano. Cada card tem a contagem, o último motivo/data, e um botão que já abre a tarefa
+ * no editor — sem precisar ir até a Programação procurar. Enquanto a pessoa não editar (ou desativar) a
+ * tarefa, ela simplesmente continua aparecendo aqui; não existe uma marcação de "resolvido" — a lista é só
+ * um retrato de agora, então se a tarefa parar de ser dispensada ela sai da lista sozinha com o tempo.
+ */
+function telaDispensadas(lista) {
+  cabecalho('Dispensadas (30 dias)', lista.length + ' tarefa(s) com pelo menos 1 dispensa');
+  let h = '<p class="tags">Uma dispensa isolada não precisa de nada — é o escape normal pra imprevisto, doença etc.' +
+    ' Preste atenção nas que se repetem: pode ser hora de ajustar ou desativar a tarefa.</p>';
+  if (!lista.length) h += '<p class="vazio">Nenhuma dispensa nos últimos 30 dias 🙌</p>';
+  lista.forEach(x => {
+    h += '<div class="item' + (x.ativa === false ? ' nf' : '') + '"><div class="l1"><div class="n">' + esc(x.nome) +
+      (x.ativa === false ? ' <span class="tags roxo">(inativa)</span>' : '') + '</div>' +
+      '<span class="pilula">' + x.contagem + 'x</span></div>' +
+      '<div class="tags">Última: ' + br(x.ultimaData) + (x.ultimoMotivo ? ' · ' + esc(x.ultimoMotivo) : ' · sem motivo registrado') + '</div>' +
+      '<button class="btn sec" style="margin-top:7px" onclick="editar(' + js(x.id) + ')">✏️ Editar tarefa</button></div>';
+  });
+  document.getElementById('conteudo').innerHTML = h;
+}
+function configTela() {
+  api('getConfigAdm', S.token).then(lista => {
+    const CHECKS = ['Horário limite ativo', 'Fechar dia automaticamente'];
+    const tipo = k => CHECKS.indexOf(k) >= 0 ? 'checkbox' : k.indexOf('Limite') === 0 ? 'time' : k === 'Folga de referência' ? 'date' : k === 'Dias do limite especial' ? 'text' : 'number';
+    const ajuda = {
+      'Limite Manhã': 'Hora limite para iniciar tarefas da manhã.',
+      'Limite Tarde': 'Tarefas da manhã e da tarde sem horário (e adiamentos) vão até aqui.',
+      'Limite Noite': 'Tarefas da noite sem horário (e adiamentos) vão até aqui.',
+      'Limite Noite especial': 'Limite da noite nos dias especiais abaixo.',
+      'Dias do limite especial': 'Ex.: Ter; Sex',
+      'Meta de cumprimento (%)': '🐟 a partir deste valor.',
+      'Faxinas por dia (máx)': 'Quantas faxinas o app encaixa por dia.',
+      'Folga de referência': 'Um dia que foi folga (dia sim, dia não a partir dele).',
+      'Horário limite ativo': 'Se desligado, tarefa feita atrasada não desconta mais nada na pontuação.',
+      'Fechar dia automaticamente': 'Se ligado, ao virar o dia tudo sem marcação vira "não feita" sozinho (tem mais prioridade que o horário individual).',
+    };
+    abrir('<h2>⚙️ Configurações do app</h2>' + lista.map((c, i) =>
+      (tipo(c.chave) === 'checkbox'
+        ? '<label class="c" style="display:flex;gap:8px;align-items:center;font-size:15px;color:#1d2330;margin-top:10px"><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="checkbox"' + (c.valor === 'TRUE' ? ' checked' : '') + '> ' + esc(c.chave) + '</label>'
+        : '<label class="c">' + esc(c.chave) + '</label><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="' + tipo(c.chave) + '" value="' + esc(c.valor) + '">') +
+      (ajuda[c.chave] ? '<div class="tags" style="font-size:13px">' + esc(ajuda[c.chave]) + '</div>' : '')).join('') +
+      '<button class="btn ve" onclick="salvarConfigTela(' + lista.length + ')">Salvar configurações</button>');
+  });
+}
+function salvarConfigTela(n) {
+  const v = {};
+  for (let i = 0; i < n; i++) { const el = document.getElementById('cfg' + i); v[el.dataset.chave] = el.type === 'checkbox' ? (el.checked ? 'TRUE' : 'FALSE') : el.value; }
+  api('salvarConfig', v, S.token).then(() => { fechar(); toast('Configurações salvas ✓'); });
+}
+function mudarOrdemProg(id, ordem) {
+  api('mudarOrdem', id, ordem, S.token).then(r => { S.prog = r; telaProg(); toast('Sequência atualizada ✓'); });
+}
+function palcoProg(id, para) {
+  perguntar(para === 'Palco' ? '⬆ Subir para o palco' : '⬇ Descer para o bastidor', 'Motivo (opcional)', '', para === 'Palco' ? 'Subir' : 'Descer', m =>
+    api('moverPalco', id, para, m, S.token).then(() => api('getProgramacao', S.token)).then(r => { S.prog = r; telaProg(); }));
+}
+
+function editar(id, maeNova) {
+  const abrirEditor = () => {
+    const t = id ? S.prog.tarefas.find(x => x.id === id) : { ativa: true, vezes: 1, freq: maeNova ? '' : 'D', tolerancia: 20, mae: maeNova || '', posicao: maeNova ? 'Bastidor' : '', folha: '' };
+    const hs = horariosSplit(t.horarios);
+    t.horarios = hs.outros; // o campo "Horários (todo dia)" mostra só os horários sem F/T; os de folga/trabalho vão nos campos dedicados abaixo
+    const maes = S.prog.tarefas.filter(x => !x.mae && x.id !== t.id);
+    const tagsTodas = [...new Set(S.prog.tarefas.flatMap(x => [x.tag1, x.tag2, x.tag3]).filter(Boolean))].sort();
+    const inp = (k, rot, tipo, ph) => '<div><label class="c">' + rot + '</label><input id="f_' + k + '" type="' + (tipo || 'text') + '" value="' + esc(t[k] == null || (k === 'tempo' && !t[k]) ? '' : t[k]) + '" placeholder="' + esc(ph || '') + '"' + (k.startsWith('tag') ? ' list="dlTags"' : '') + '></div>';
+    const area = (k, rot, ph) => '<label class="c">' + rot + '</label><textarea id="f_' + k + '" rows="3" placeholder="' + esc(ph || '') + '">' + esc(t[k] || '') + '</textarea>';
+    const sel = (k, rot, ops) => '<div><label class="c">' + rot + '</label><select id="f_' + k + '">' + ops.map(o => '<option value="' + esc(o[0]) + '"' + (String(t[k] || '') === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></div>';
+    const chk = (k, rot) => '<label class="c" style="display:flex;gap:8px;align-items:center;font-size:15px;color:#1d2330"><input id="f_' + k + '" type="checkbox"' + (t[k] ? ' checked' : '') + '> ' + rot + '</label>';
+    let h = '<h2>' + (id ? '✏️ Editar tarefa' : '＋ Nova tarefa') + '</h2><datalist id="dlTags">' + tagsTodas.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
+    h += inp('nome', 'Nome da tarefa') + chk('ativa', 'Ativa');
+    h += area('obs', '📌 Observação (aparece fixa no cartão)', 'ex.: amassar 5 alhos · picar 1 cebola · couve cortada bem fina');
+    h += '<div class="grade2">' + inp('tag1', 'Tag 1') + inp('tag2', 'Tag 2') + '</div>' + inp('tag3', 'Tag 3');
+    h += sel('mae', 'Subtarefa de…', [['', '— (é tarefa principal)']].concat(maes.map(m => [m.id, m.nome])));
+    h += sel('tipo', 'Tipo', [
+      ['Faxina casa', '🪣 Faxina casa (folga, com troca)'],
+      ['Limpeza casa', '🧹 Limpeza casa (só nas folgas)'],
+      ['Finalização casa', '🔧 Finalização casa (todo dia)'],
+      ['Pessoal folga', '🩴 Pessoal folga (só nas folgas)'],
+      ['Pessoal trabalho', '👔 Pessoal trabalho (só no trabalho)'],
+      ['Pessoal', '👤 Pessoal (qualquer dia)'],
+    ]);
+    h += '<div class="grade2">' + sel('posicao', 'Posição (se subtarefa)', [['', '—'], ['Bastidor', 'Bastidor'], ['Palco', '⬆ Palco']]) + sel('folha', 'Folha', [['', '—'], ['Manhã', 'Manhã'], ['Tarde', 'Tarde'], ['Noite', 'Noite'], ['Faxina', '🪣 Faxina']]) + '</div>';
+    h += inp('ordem', '🔢 Sequência (ordem entre as subtarefas da mesma mãe: 1, 2, 3…)', 'number');
+    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho']]) + '</div>';
+    h += inp('horarios', 'Horários (todo dia, não muda entre folga/trabalho)', 'text', 'ex.: 09:00; 15:00');
+    h += '<div class="grade2"><div><label class="c">🩴 Horário só na folga (opcional)</label><input id="f_horFolga" value="' + esc(hs.folga) + '" placeholder="ex.: 09:00"></div>' +
+      '<div><label class="c">👔 Horário só no trabalho (opcional)</label><input id="f_horTrabalho" value="' + esc(hs.trab) + '" placeholder="ex.: 15:00"></div></div>' +
+      '<p class="tags" style="margin-top:-4px">Preenchendo um dos dois acima, eles valem no lugar do campo "Horários" de cima (horário diferente se for dia de folga ou de trabalho).</p>';
+    h += inp('dias', 'Dias fixos (só p/ semanal)', 'text', 'ex.: Qua; Dom');
+    h += '<div class="grade2">' + sel('tolerancia', 'Tolerância', [['10', '10 min'], ['20', '20 min'], ['40', '40 min']]) + inp('tempo', '⏱ Tempo (min)', 'number', t.tempoCalc ? 'auto: ' + t.tempoCalc : '') + '</div>';
+    h += sel('prioridade', '⭐ Prioridade no mesmo horário', [['0', 'Sem prioridade'], ['1', '⭐'], ['2', '⭐⭐'], ['3', '⭐⭐⭐']]) + chk('clima', '☀️ Escolher o dia pelo clima (folga mais quente)');
+    h += sel('reforcoDe', '🔁 Reforço de (só aparece se esta não for feita no dia anterior)', [['', '—']].concat(maes.map(m => [m.id, m.nome])));
+    h += inp('opcoes', 'Menu suspenso (opções separadas por ;)', 'text', 'ex.: Lessy; Pais; Filhos') + sel('memoria', 'Memória do menu', [['', '—'], ['1 dia', '1 dia'], ['1 semana', '1 semana'], ['1 mês', '1 mês'], ['Ciclo', 'Ciclo (reinicia quando todas forem feitas)']]);
+    h += area('descricao', '📝 Descrição') + area('materiais', '🧰 Materiais (um por linha ou separados por ;)') + area('passos', '📋 Passo a passo (um por linha)');
+    h += inp('video', '▶️ Link do vídeo demonstrativo (YouTube ou Drive)');
+    h += inp('fotoAntes', '📷 Foto ANTES (link)') + botaoFoto(t.id, 'fotoAntes');
+    h += inp('fotoDepois', '✨ Foto DEPOIS (link)') + botaoFoto(t.id, 'fotoDepois');
+    h += '<button class="btn ve" onclick="salvarEdicao(' + js(t.id || '') + ')">Salvar padrão</button>';
+    if (id) h += '<button class="btn sec" style="margin-top:8px;color:#b3261e" onclick="pedirExclusao(' + js(id) + ',' + js(t.nome) + ')">🗑️ Excluir tarefa</button>';
+    abrir(h);
+  };
+  if (S.prog) abrirEditor(); else api('getProgramacao', S.token).then(r => { S.prog = r; abrirEditor(); });
+}
+/* ----- enviar foto para a pasta do Drive ----- */
+function botaoFoto(id, campo) {
+  if (!id) return '<p class="tags">Salve a tarefa primeiro para poder enviar fotos.</p>';
+  return '<label class="btn sec" style="margin-top:6px">📤 Enviar foto do celular<input type="file" accept="image/*" style="display:none" onchange="enviarFoto(this,' + js(id) + ',' + js(campo) + ')"></label>';
+}
+/** Reduz a foto (máx. 1280px) antes de enviar, para ir rápido e não pesar no Drive. */
+function enviarFoto(input, id, campo) {
+  const arq = input.files && input.files[0];
+  if (!arq) return;
+  toast('📤 Enviando foto…');
+  const leitor = new FileReader();
+  leitor.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const esc2 = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * esc2); cv.height = Math.round(img.height * esc2);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const b64 = cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+      api('enviarFoto', id, campo, b64, 'image/jpeg', S.token).then(url => {
+        document.getElementById('f_' + campo).value = url;
+        toast('✔ Foto enviada. Toque em "Salvar padrão".');
+      });
+    };
+    img.src = leitor.result;
+  };
+  leitor.readAsDataURL(arq);
+}
+function pedirExclusao(id, nome) {
+  const t = S.prog.tarefas.find(x => x.id === id);
+  const temFilhas = S.prog.tarefas.some(x => x.mae === id);
+  const aviso = temFilhas ? ' Isso também vai excluir as subtarefas dela.' : '';
+  confirmar('🗑️ Excluir "' + nome + '"?', 'Essa ação não pode ser desfeita.' + aviso, 'Excluir', () => {
+    api('excluirTarefa', id, S.token).then(r => { S.prog = r; fechar(); toast('Tarefa excluída'); telaProg(); });
+  });
+}
+/** Separa o texto de "Horários" nos itens "F " (folga), "T " (trabalho) e os demais (todo dia). */
+function horariosSplit(str) {
+  const partes = String(str || '').split(/[;\n]/).map(s => s.trim()).filter(Boolean);
+  const folga = partes.find(p => /^f\s/i.test(p));
+  const trab = partes.find(p => /^t\s/i.test(p));
+  const outros = partes.filter(p => !/^[ft]\s/i.test(p));
+  return { folga: folga ? folga.replace(/^f\s*/i, '') : '', trab: trab ? trab.replace(/^t\s*/i, '') : '', outros: outros.join('; ') };
+}
+function salvarEdicao(id) {
+  const o = { id };
+  ['nome', 'obs', 'tipo', 'tag1', 'tag2', 'tag3', 'mae', 'posicao', 'folha', 'vezes', 'freq', 'horarios', 'dias', 'tolerancia', 'tempo', 'prioridade', 'ordem', 'reforcoDe', 'opcoes', 'memoria', 'descricao', 'materiais', 'passos', 'video', 'fotoAntes', 'fotoDepois']
+    .forEach(k => { o[k] = document.getElementById('f_' + k).value.trim(); });
+  ['ativa', 'clima'].forEach(k => { o[k] = document.getElementById('f_' + k).checked; });
+  const horFolga = document.getElementById('f_horFolga').value.trim();
+  const horTrabalho = document.getElementById('f_horTrabalho').value.trim();
+  if (horFolga || horTrabalho) {
+    o.horarios = [o.horarios, horFolga ? 'F ' + horFolga : '', horTrabalho ? 'T ' + horTrabalho : ''].filter(Boolean).join('; ');
+  }
+  if (o.mae && !o.posicao) o.posicao = 'Bastidor';
+  const antiga = id ? S.prog.tarefas.find(x => x.id === id) : null;
+  if (antiga && !o.ordem) o.ordem = antiga.ordem;
+  api('salvarTarefa', o, S.token).then(r => { S.prog = r; fechar(); toast('Salvo ✓'); if (S.aba === 'prog') telaProg(); else carregar(); });
+}
+
+/* ---------------- início ---------------- */
+montarNav();
+aplicarRecolher();
+carregar();
+setInterval(() => { corPeriodo(); if (S.aba === 'hoje' && S.dados && document.getElementById('modal').classList.contains('oculto')) telaHoje(); }, 60000);
+</script>
+</body>
+</html>
