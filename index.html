@@ -89,6 +89,18 @@
   .item.ok .n { text-decoration:line-through; color:#6b7280; }
   .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
   .item.nf { background:#fee2e2; border-color:transparent; }
+  /* marcação instantânea: a linha muda de cor no lugar, enquanto o salvamento acontece em segundo plano */
+  .cartao.otim { background:#dcfce7; border-color:#86efac; }
+  .cartao.otim .n { text-decoration:line-through; color:#6b7280; }
+  .cartao.otim-nao { background:#fee2e2; border-color:#fca5a5; }
+  .cartao.otim-disp { background:#fef3c7; border-color:#fcd34d; }
+  .selo-otim { font-weight:700; font-size:13px; padding:5px 9px; border-radius:10px; background:#16a34a; color:#fff; white-space:nowrap; align-self:center; }
+  .otim-nao .selo-otim { background:#b91c1c; } .otim-disp .selo-otim { background:#92400e; }
+  #seloSync { position:fixed; left:12px; bottom:12px; background:#1d2330; color:#fff; font-size:12px; padding:5px 11px; border-radius:99px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:50; }
+  #seloSync.on { opacity:.92; }
+  body.com-timer #seloSync, body.com-selecao #seloSync { bottom:104px; }
+  details.bib { margin-top:14px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:12px; padding:8px 10px; }
+  details.bib summary { cursor:pointer; font-size:15px; }
   .verm { color:#b91c1c; font-weight:600; } .roxo { color:#7c3aed; font-weight:600; } .az { color:#2563eb; }
   .vazio { text-align:center; color:#6b7280; padding:24px 8px; }
   .btn { display:block; width:100%; border:0; border-radius:10px; padding:11px; font-weight:700; margin-top:8px; text-align:center; text-decoration:none; }
@@ -244,6 +256,7 @@
 <div id="barraTimer"></div>
 <div id="barraSel"></div>
 <div id="toast"></div>
+<div id="seloSync" role="status" aria-live="polite"></div>
 
 <script>
 /* Adaptador: faz o app falar com o Apps Script por fetch, no lugar de google.script.run. */
@@ -251,14 +264,14 @@
   var API_URL = 'https://script.google.com/macros/s/AKfycbwjZopiIX_GvnVy4M1RdekpYby3imI0Xqk2Rsx6C_VZu97OC5n4dzGz0Blz74rov5Ro/exec';
   var FUNCS = ['login','getDados','getFicha','concluir','desfazer','desfazerNao','desfazerAdiar','naoFiz','dispensar',
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
-    'ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
+    'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
     'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm'];
-  function chamar(nome, args, ok, falha) {
+  function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita pré-verificação CORS
-      body: JSON.stringify({ fn: nome, args: args }),
+      body: JSON.stringify({ fn: nome, args: args, leve: !!leve }),
       redirect: 'follow'
     }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.ok) { if (ok) ok(j.dados); }
@@ -267,13 +280,14 @@
       if (falha) falha({ message: 'Sem conexão com o servidor. Tente de novo.' });
     });
   }
-  function runner(ok, falha) {
+  function runner(ok, falha, leve) {
     var r = {
-      withSuccessHandler: function (f) { return runner(f, falha); },
-      withFailureHandler: function (f) { return runner(ok, f); }
+      withSuccessHandler: function (f) { return runner(f, falha, leve); },
+      withFailureHandler: function (f) { return runner(ok, f, leve); },
+      leve: function () { return runner(ok, falha, true); } // pede só a confirmação do salvamento (mais rápido)
     };
     FUNCS.forEach(function (nome) {
-      r[nome] = function () { chamar(nome, Array.prototype.slice.call(arguments), ok, falha); };
+      r[nome] = function () { chamar(nome, Array.prototype.slice.call(arguments), ok, falha, leve); };
     });
     return r;
   }
@@ -426,6 +440,22 @@ function sairAdm() { S.token = ''; gravarLS('token', ''); if (['conf', 'prog'].i
 function feitaTotal(t) { return t.feitos + t.disp + t.nao >= t.esperado && t.esperado > 0; }
 function timer() { try { return JSON.parse(lerLS('timer') || 'null'); } catch (e) { return null; } }
 
+function kpisHtml() {
+  const d = S.dados, itens = d.itens;
+  const pend = itens.filter(t => !feitaTotal(t) && !encerrada(t));
+  const total = itens.reduce((s, t) => s + t.esperado, 0);
+  const cump = itens.reduce((s, t) => s + Math.min(t.feitos, t.esperado), 0);
+  const faltam = pend.reduce((s, t) => s + Math.max(0, t.esperado - t.feitos - t.disp - t.nao) * (t.tempo || 0), 0);
+  return '<div class="kpis" id="kpisHoje"><div class="kpi"><b>' + cump + '/' + total + '</b><span>feitas</span></div>' +
+    '<div class="kpi"><b>' + (faltam ? '~' + hm(faltam) : '—') + '</b><span>faltam' + (faltam ? '' : ' (sem tempos)') + '</span></div>' +
+    '<div class="kpi"><b>' + (d.semanaPct == null ? '—' : (d.semanaPct >= d.meta ? '🐟 ' : '✝️ ') + d.semanaPct + '%') + '</b><span>semana</span></div></div>';
+}
+function atualizarKpis() {
+  const el = document.getElementById('kpisHoje'); if (el) el.outerHTML = kpisHtml();
+  const h3 = document.getElementById('hPend');
+  if (h3) h3.textContent = 'A fazer (' + S.dados.itens.filter(t => !feitaTotal(t) && !encerrada(t)).length + ')';
+}
+
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
@@ -436,13 +466,8 @@ function telaHoje() {
   const encerradas = itens.filter(t => !feitaTotal(t) && encerrada(t));
   const feitas = itens.filter(t => t.feitos > 0);
   const naoFeitas = itens.filter(t => t.nao + t.disp > 0);
-  const total = itens.reduce((s, t) => s + t.esperado, 0);
-  const cump = itens.reduce((s, t) => s + Math.min(t.feitos, t.esperado), 0);
-  const faltam = pend.reduce((s, t) => s + Math.max(0, t.esperado - t.feitos - t.disp - t.nao) * (t.tempo || 0), 0);
-
-  let h = '<div class="kpis"><div class="kpi"><b>' + cump + '/' + total + '</b><span>feitas</span></div>' +
-    '<div class="kpi"><b>' + (faltam ? '~' + hm(faltam) : '—') + '</b><span>faltam' + (faltam ? '' : ' (sem tempos)') + '</span></div>' +
-    '<div class="kpi"><b>' + (d.semanaPct == null ? '—' : (d.semanaPct >= d.meta ? '🐟 ' : '✝️ ') + d.semanaPct + '%') + '</b><span>semana</span></div></div>';
+  S.otim = new Set(); // linhas marcadas na hora (ver acaoRapida); a tela foi redesenhada, então zera
+  let h = kpisHtml();
 
   const palcoDe = {};
   pend.forEach(t => { if (t.mae && pend.some(m => m.id === t.mae)) (palcoDe[t.mae] = palcoDe[t.mae] || []).push(t); });
@@ -472,18 +497,18 @@ function telaHoje() {
   if (d.faxinas && d.faxinas.length) {
     const faxHoje = grupos['Faxina'] || [];
     const nomesFax = faxHoje.length ? faxHoje.map(x => x.nome).join(', ') : 'nenhuma encaixada hoje';
-    h += '<div class="aviso azul">🪣 Faxina do dia: ' +
+    h += '<div class="aviso azul">🪣 Faxinas e extras do dia: ' +
       (faxHoje.length ? '<b class="clicavel" onclick="irParaFaxina()">' + esc(nomesFax) + '</b> ›' : '<b>' + esc(nomesFax) + '</b>') +
       ' <button class="mini" onclick="escolherFaxinas()" aria-label="Escolher faxinas do dia">🔄</button></div>';
   }
 
   h += destaque(pend);
-  h += '<h3>A fazer (' + pend.length + ')</h3>';
+  h += '<h3 id="hPend">A fazer (' + pend.length + ')</h3>';
   if (!pend.length) h += '<p class="vazio">Todas as tarefas concluídas 🙌</p>';
   Object.keys(grupos).sort((a, b) => (ORDEM_FOLHAS.indexOf(a) + 9) % 9 - (ORDEM_FOLHAS.indexOf(b) + 9) % 9).forEach(g => {
     if (Object.keys(grupos).length > 1) h += '<div class="grupo g-' + ({ 'Manhã': 'manha', 'Tarde': 'tarde', 'Noite': 'noite', 'Faxina': 'faxina' }[g] || 'outras') +
       '"' + (g === 'Faxina' ? ' id="anc-faxina"' : '') + '>' +
-      ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxina encaixada' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
+      ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxinas e extras do dia' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
     grupos[g].sort(ordenar).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
   });
 
@@ -636,7 +661,7 @@ function escolherFaxinas() {
   const opcoes = (S.dados.faxinas || []).map(f =>
     '<label class="linha"><span>' + esc(f.nome) + '</span><input type="checkbox" value="' + esc(f.id) + '"' +
     (atuais.includes(f.id) ? ' checked' : '') + '></label>').join('');
-  abrir('<h2>🪣 Faxina(s) do dia</h2><p class="tags">Marque quantas quiser encaixar hoje — pode ser mais de uma.</p>' +
+  abrir('<h2>🪣 Faxinas e extras do dia</h2><p class="tags">Marque quantas quiser encaixar hoje — pode ser mais de uma.</p>' +
     '<div class="lista-check">' + opcoes + '</div><button class="btn ve" onclick="salvarFaxinas()">Salvar</button>');
 }
 function salvarFaxinas() {
@@ -717,7 +742,7 @@ function cartao(t, filhas, filha) {
   if (!t.temSubsPalco) bt.push('<button onclick="iniciar(' + js(t.id) + ')">▶ Iniciar</button>');
   bt.push('<button onclick="mais(' + js(t.id) + ')" aria-label="Mais opções">⋯</button>');
   const hora = eh ? '<span class="pilula h-' + eh.cls + '">🕒 ' + (ehLimite(t) ? 'até ' : '') + eh.h + (t.adiadoAte ? ' · ⏸ adiada' : '') + (eh.txt ? ' · ' + eh.txt : '') + '</span>' : '';
-  return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '">' +
+  return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
     '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) +
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
@@ -870,8 +895,71 @@ function concluir(id, opcao, atrasada) {
   const dia = tm && tm.id === id ? tm.dia : S.dados.dia;
   if (tm && tm.id === id) { min = Math.max(1, Math.round((Date.now() - tm.inicio) / 60000)); gravarLS('timer', ''); mostrarTimer(); }
   fechar();
-  api('concluir', id, dia, opcao, min, S.token).then(r => { S.dados = r; telaHoje();
-    toast((atrasada ? '✔ Feito (com atraso)' : '✔ Feito!') + (min ? ' (' + min + ' min)' : '')); });
+  acaoRapida('concluir', id, dia, 'feita', [id, dia, opcao, min, S.token], { min, opcao },
+    (atrasada ? '✔ Feito (com atraso)' : '✔ Feito!') + (min ? ' (' + min + ' min)' : ''));
+}
+
+/* ----- marcação instantânea: a linha muda no lugar e o salvamento roda em segundo plano ----- */
+let filaSalvar = Promise.resolve(), salvando = 0, versaoAcoes = 0, timerSync = null;
+function seloSync(txt) { const el = document.getElementById('seloSync'); if (!el) return; if (txt) el.textContent = txt; el.classList.toggle('on', !!txt); }
+/** Aplica a ação só nos dados locais (a tela já mostra o resultado; o servidor confirma depois). */
+function aplicarLocal(t, acao, extra) {
+  const hora = new Date().toTimeString().slice(0, 5);
+  if (acao === 'feita') { t.feitos++; t.feitosLista = (t.feitosLista || []).concat([{ hora, minutos: extra.min || '', opcao: extra.opcao || '' }]); }
+  else if (acao === 'nao') { t.nao++; t.motivos = (t.motivos || []).concat(['Não feita: ']); }
+  else if (acao === 'disp') { t.disp++; t.motivos = (t.motivos || []).concat(['Dispensada: ']); }
+}
+function marcarLinha(id, acao) {
+  const rotulo = { feita: '✔ Feita', nao: '✕ Não feita', disp: '🚫 Dispensada' }[acao];
+  const sel = '[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]';
+  document.querySelectorAll(sel).forEach(el => {
+    el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
+    const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>';
+  });
+  (S.otim = S.otim || new Set()).add(id);
+}
+function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
+  const t = S.dados && S.dados.dia === dia ? item(id) : null;
+  if (!t) { // sem a tarefa na tela (ex.: cronômetro de outro dia): caminho completo, como antes
+    api(fn, ...args).then(r => { S.dados = r; telaHoje(); toast(aviso); });
+    return;
+  }
+  aplicarLocal(t, acao, extra || {});
+  versaoAcoes++;
+  if (feitaTotal(t)) { marcarLinha(id, acao); atualizarKpis(); } else telaHoje();
+  toast(aviso);
+  salvarFundo(fn, args);
+}
+function salvarFundo(fn, args) {
+  salvando++; seloSync('⏳ Salvando…');
+  filaSalvar = filaSalvar.then(() => new Promise(fim => {
+    google.script.run.leve()
+      .withSuccessHandler(() => { salvando--; fimSalvar(true); fim(); })
+      .withFailureHandler(e => {
+        salvando--; toast('⚠️ Não salvou: ' + ((e && e.message) || 'erro')); fimSalvar(false); fim();
+      })[fn](...args);
+  }));
+}
+function fimSalvar(ok) {
+  if (salvando > 0) return;
+  seloSync(ok ? '✓ Salvo' : '⚠️ Conferindo…');
+  setTimeout(() => { if (!salvando) seloSync(''); }, 1600);
+  clearTimeout(timerSync); timerSync = setTimeout(sincronizar, ok ? 4000 : 300); // com erro, recarrega o estado real já
+}
+/** Busca o dia de novo em silêncio. Só redesenha a lista se algo mudou por fora (ex.: tarefa mãe concluída). */
+function sincronizar() {
+  if (salvando > 0 || S.aba !== 'hoje' || !S.dados) return;
+  const v = versaoAcoes, dia = S.dados.dia;
+  google.script.run.withSuccessHandler(r => {
+    if (salvando > 0 || v !== versaoAcoes || S.aba !== 'hoje' || !r || !S.dados || r.dia !== S.dados.dia) return;
+    if (!document.getElementById('modal').classList.contains('oculto') || S.modoSelecao) return; // não atrapalha quem está no meio de algo
+    const antigo = S.dados; S.dados = r;
+    const mudou = r.itens.length !== antigo.itens.length || r.itens.some(n => {
+      const o = antigo.itens.find(x => x.id === n.id);
+      return !o || (feitaTotal(n) !== feitaTotal(o) && !(S.otim && S.otim.has(n.id)));
+    });
+    if (mudou) telaHoje(); else atualizarKpis();
+  }).withFailureHandler(() => {}).getDados(dia, S.token);
 }
 function trocarOpcao(id) {
   const t = item(id);
@@ -920,13 +1008,13 @@ function enviarAviso() {
 function naoFizDireto(id) {
   const t = item(id);
   if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
-  api('naoFiz', id, S.dados.dia, '', S.token).then(r => { S.dados = r; telaHoje(); toast('✕ Marcada como não feita'); });
+  acaoRapida('naoFiz', id, S.dados.dia, 'nao', [id, S.dados.dia, '', S.token], {}, '✕ Marcada como não feita');
 }
 /** Dispensada, direto (sem tela de motivo). */
 function dispensarDireto(id) {
   const t = item(id);
   if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
-  api('dispensar', id, S.dados.dia, '', S.token).then(r => { S.dados = r; telaHoje(); toast('🚫 Dispensada'); });
+  acaoRapida('dispensar', id, S.dados.dia, 'disp', [id, S.dados.dia, '', S.token], {}, '🚫 Dispensada');
 }
 /**
  * Adiar, direto, sem tela de opções: só existe para tarefas flexíveis (Faxina/mensal/semanal sem
@@ -1168,18 +1256,19 @@ function palco(id, para, motivo) {
 /* ================= PROGRAMAÇÃO ================= */
 function telaProg() {
   const p = S.prog;
-  cabecalho('Programação', p.tarefas.length + ' tarefas · padrão fixo');
+  cabecalho('Programação', p.tarefas.filter(t => !t.mae && t.ativa).length + ' na rotina · ' + p.tarefas.filter(t => !t.mae && !t.ativa).length + ' na biblioteca');
   const tags = [...new Set(p.tarefas.filter(t => !t.mae).map(t => t.tag1).filter(Boolean))].sort();
   let h = '<div class="chips"><button class="chip' + (!S.progFiltro ? ' on' : '') + '" onclick="S.progFiltro=\'\';telaProg()">Todas</button>' +
     tags.map(t => '<button class="chip' + (S.progFiltro === t ? ' on' : '') + '" onclick="S.progFiltro=' + js(t) + ';telaProg()">' + esc(t) + '</button>').join('') + '</div>';
   h += '<div class="grade2" style="margin-top:8px"><button class="btn ve" onclick="editar(\'\')">＋ Nova tarefa</button><button class="btn sec" onclick="configTela()">⚙️ Configurações do app</button></div>';
-  const maes = p.tarefas.filter(t => !t.mae && (!S.progFiltro || t.tag1 === S.progFiltro));
+  const todasMaes = p.tarefas.filter(t => !t.mae && (!S.progFiltro || t.tag1 === S.progFiltro));
+  const maes = todasMaes.filter(t => t.ativa); // a rotina em uso; as desativadas ficam na Biblioteca (abaixo)
   ['Manhã', 'Tarde', 'Noite', 'Faxina', ''].forEach(fl => {
     const lista = maes.filter(t => (t.folha || '') === fl);
     if (!lista.length) return;
     h += '<h3>' + (fl || 'Sem folha') + '</h3><div class="item arv">';
     lista.forEach(t => {
-      h += '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + (t.ativa ? '' : '⏸ ') + ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) + '</span><span class="tempo">' + esc(t.freq === 'X' ? 'sob demanda' : t.vezes + 'x' + (t.freq || '')) + (t.tempoCalc ? ' · ' + t.tempoCalc + '′' : '') + '</span>' +
+      h += '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + (t.ativa ? '' : '⏸ ') + ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) + '</span><span class="tempo">' + esc(t.freq === 'X' ? 'sob demanda' : t.freq === 'FS' ? 'fim de semana' : t.vezes + 'x' + (t.freq || '')) + (t.tempoCalc ? ' · ' + t.tempoCalc + '′' : '') + '</span>' +
         '<button class="mini" title="Nova subtarefa" onclick="editar(\'\',' + js(t.id) + ')">＋</button></div>';
       p.tarefas.filter(s => s.mae === t.id).sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach(s => {
         const pal = s.posicao === 'Palco';
@@ -1190,6 +1279,15 @@ function telaProg() {
     });
     h += '</div>';
   });
+  const bib = todasMaes.filter(t => !t.ativa);
+  if (bib.length) {
+    const icone = t => ({ 'Faxina casa': '🪣 ', 'Limpeza casa': '🧹 ', 'Finalização casa': '🔧 ', 'Pessoal folga': '🩴 ', 'Pessoal trabalho': '👔 ', 'Pessoal': '👤 ' }[t.tipo] || '');
+    h += '<details class="bib"' + (S.progFiltro ? ' open' : '') + '><summary><b>📚 Biblioteca</b> <small>' + bib.length + ' tarefas guardadas</small></summary>' +
+      '<p class="tags">Tarefas guardadas (rotina anterior e desativadas), prontas para usar. Toque em ➕ para trazer uma de volta para a rotina.</p><div class="item arv">' +
+      bib.map(t => '<div class="linha m"><span onclick="editar(' + js(t.id) + ')" style="cursor:pointer;flex:1">' + icone(t) + esc(t.nome) +
+        ' <small class="tags">' + esc(t.freq === 'X' ? 'sob demanda' : t.freq === 'FS' ? 'fim de semana' : (t.vezes + 'x' + (t.freq || ''))) + '</small></span>' +
+        '<button class="mini" onclick="usarBiblioteca(' + js(t.id) + ')">➕ Usar</button></div>').join('') + '</div></details>';
+  }
   if (p.historico.length) h += '<h3>Histórico subir/descer</h3>' + p.historico.map(x => '<div class="tags">' + x.data + ' · ' + (x.para === 'Palco' ? '⬆ ' : '⬇ ') + esc(x.nome) + (x.motivo ? ': ' + esc(x.motivo) : '') + '</div>').join('');
   document.getElementById('conteudo').innerHTML = h;
 }
@@ -1219,7 +1317,7 @@ function telaDispensadas(lista) {
 function configTela() {
   api('getConfigAdm', S.token).then(lista => {
     const CHECKS = ['Horário limite ativo', 'Fechar dia automaticamente'];
-    const tipo = k => CHECKS.indexOf(k) >= 0 ? 'checkbox' : k.indexOf('Limite') === 0 ? 'time' : k === 'Folga de referência' ? 'date' : k === 'Dias do limite especial' ? 'text' : 'number';
+    const tipo = k => CHECKS.indexOf(k) >= 0 ? 'checkbox' : k.indexOf('Limite') === 0 ? 'time' : k === 'Folga de referência' || k === 'Início da rotina atual' ? 'date' : k === 'Dias do limite especial' ? 'text' : 'number';
     const ajuda = {
       'Limite Manhã': 'Hora limite para iniciar tarefas da manhã.',
       'Limite Tarde': 'Tarefas da manhã e da tarde sem horário (e adiamentos) vão até aqui.',
@@ -1228,12 +1326,16 @@ function configTela() {
       'Dias do limite especial': 'Ex.: Ter; Sex',
       'Meta de cumprimento (%)': '🐟 a partir deste valor.',
       'Faxinas por dia (máx)': 'Quantas faxinas o app encaixa por dia.',
-      'Folga de referência': 'Um dia que foi folga (dia sim, dia não a partir dele).',
+      'Escala de folga': '5x2: segunda a sexta é trabalho; sábado e domingo são folga. Alternada: dia sim, dia não.',
+      'Início da rotina atual': 'Opcional. Dias antes desta data não cobram tarefa (evita cobrar a rotina nova no passado).',
+      'Folga de referência': 'Só vale na escala alternada: um dia que foi folga (dia sim, dia não a partir dele).',
       'Horário limite ativo': 'Se desligado, tarefa feita atrasada não desconta mais nada na pontuação.',
       'Fechar dia automaticamente': 'Se ligado, ao virar o dia tudo sem marcação vira "não feita" sozinho (tem mais prioridade que o horário individual).',
     };
     abrir('<h2>⚙️ Configurações do app</h2>' + lista.map((c, i) =>
-      (tipo(c.chave) === 'checkbox'
+      (c.chave === 'Escala de folga'
+        ? '<label class="c">' + esc(c.chave) + '</label><select id="cfg' + i + '" data-chave="' + esc(c.chave) + '"><option value="5x2"' + (c.valor === '5x2' ? ' selected' : '') + '>5x2 — seg a sex trabalho, sáb e dom folga</option><option value="alternada"' + (c.valor !== '5x2' ? ' selected' : '') + '>Alternada — dia sim, dia não</option></select>'
+        : tipo(c.chave) === 'checkbox'
         ? '<label class="c" style="display:flex;gap:8px;align-items:center;font-size:15px;color:#1d2330;margin-top:10px"><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="checkbox"' + (c.valor === 'TRUE' ? ' checked' : '') + '> ' + esc(c.chave) + '</label>'
         : '<label class="c">' + esc(c.chave) + '</label><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="' + tipo(c.chave) + '" value="' + esc(c.valor) + '">') +
       (ajuda[c.chave] ? '<div class="tags" style="font-size:13px">' + esc(ajuda[c.chave]) + '</div>' : '')).join('') +
@@ -1244,6 +1346,9 @@ function salvarConfigTela(n) {
   const v = {};
   for (let i = 0; i < n; i++) { const el = document.getElementById('cfg' + i); v[el.dataset.chave] = el.type === 'checkbox' ? (el.checked ? 'TRUE' : 'FALSE') : el.value; }
   api('salvarConfig', v, S.token).then(() => { fechar(); toast('Configurações salvas ✓'); });
+}
+function usarBiblioteca(id) {
+  api('definirAtiva', id, true, S.token).then(r => { S.prog = r; telaProg(); toast('➕ Tarefa trazida para a rotina'); });
 }
 function mudarOrdemProg(id, ordem) {
   api('mudarOrdem', id, ordem, S.token).then(r => { S.prog = r; telaProg(); toast('Sequência atualizada ✓'); });
@@ -1279,7 +1384,7 @@ function editar(id, maeNova) {
     ]);
     h += '<div class="grade2">' + sel('posicao', 'Posição (se subtarefa)', [['', '—'], ['Bastidor', 'Bastidor'], ['Palco', '⬆ Palco']]) + sel('folha', 'Folha', [['', '—'], ['Manhã', 'Manhã'], ['Tarde', 'Tarde'], ['Noite', 'Noite'], ['Faxina', '🪣 Faxina']]) + '</div>';
     h += inp('ordem', '🔢 Sequência (ordem entre as subtarefas da mesma mãe: 1, 2, 3…)', 'number');
-    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho'], ['X', 'sob demanda (sem previsão)']]) + '</div>';
+    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho'], ['X', 'sob demanda (sem previsão)'], ['FS', 'fim de semana (sábado; sobra vai pro domingo)']]) + '</div>';
     h += inp('horarios', 'Horários (todo dia, não muda entre folga/trabalho)', 'text', 'ex.: 09:00; 15:00');
     h += '<div class="grade2"><div><label class="c">🩴 Horário só na folga (opcional)</label><input id="f_horFolga" value="' + esc(hs.folga) + '" placeholder="ex.: 09:00"></div>' +
       '<div><label class="c">👔 Horário só no trabalho (opcional)</label><input id="f_horTrabalho" value="' + esc(hs.trab) + '" placeholder="ex.: 15:00"></div></div>' +
