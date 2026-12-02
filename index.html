@@ -82,22 +82,25 @@
   .rapidas .ck { width:32px; height:32px; font-size:15px; }
   .filha .rapidas .ck { width:27px; height:27px; font-size:13px; }
   .ck.nf { border-color:#b91c1c; color:#b91c1c; }
-  .ck.di { border-color:#92400e; color:#92400e; }
+  .ck.di { border-color:#ea580c; color:#ea580c; display:inline-flex; align-items:center; justify-content:center; padding:0; }
+  /* Dispensada: círculo cortado desenhado em CSS (o emoji 🚫 não aceita mudar de cor) */
+  .proib { display:inline-block; position:relative; width:58%; height:58%; border:2.5px solid currentColor; border-radius:50%; box-sizing:border-box; }
+  .proib::after { content:''; position:absolute; left:50%; top:-1px; bottom:-1px; width:2.5px; margin-left:-1.25px; background:currentColor; transform:rotate(45deg); }
   .ck.ad { border-color:#2563eb; color:#2563eb; }
   .filha { margin:8px 0 0 12px; padding:7px 9px; border-left:3px solid #7c3aed; background:#ede9fe; border-radius:0 10px 10px 0; }
   .item.ok { background:#dcfce7; border-color:transparent; }
   .item.ok .n { text-decoration:line-through; color:#6b7280; }
   .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
-  .ck.nf.ok { background:#b91c1c; color:#fff; } .ck.di.ok { background:#92400e; color:#fff; } .ck.ad.ok { background:#2563eb; color:#fff; }
+  .ck.nf.ok { background:#b91c1c; color:#fff; } .ck.di.ok { background:#ea580c; border-color:#ea580c; color:#fff; } .ck.ad.ok { background:#2563eb; color:#fff; }
   .desf-otim { margin-left:6px; border:1px solid #9ca3af; background:#fff; color:#374151; border-radius:10px; padding:4px 9px; font-size:13px; font-weight:600; align-self:center; white-space:nowrap; }
   .item.nf { background:#fee2e2; border-color:transparent; }
   /* marcação instantânea: a linha muda de cor no lugar, enquanto o salvamento acontece em segundo plano */
   .cartao.otim { background:#dcfce7; border-color:#86efac; }
   .cartao.otim .n { text-decoration:line-through; color:#6b7280; }
   .cartao.otim-nao { background:#fee2e2; border-color:#fca5a5; }
-  .cartao.otim-disp { background:#fef3c7; border-color:#fcd34d; }
+  .cartao.otim-disp { background:#ffedd5; border-color:#fdba74; }
   .selo-otim { font-weight:700; font-size:13px; padding:5px 9px; border-radius:10px; background:#16a34a; color:#fff; white-space:nowrap; align-self:center; }
-  .otim-nao .selo-otim { background:#b91c1c; } .otim-disp .selo-otim { background:#92400e; }
+  .otim-nao .selo-otim { background:#b91c1c; } .otim-disp .selo-otim { background:#ea580c; }
   .cartao.otim-adiar { background:#e0f2fe; border-color:#7dd3fc; } .otim-adiar .selo-otim { background:#0369a1; }
   #seloSync { position:fixed; left:12px; bottom:12px; background:#1d2330; color:#fff; font-size:12px; padding:5px 11px; border-radius:99px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:50; }
   #seloSync.on { opacity:.92; }
@@ -488,7 +491,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v17h40');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v17h45');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -806,14 +809,14 @@ function botoesRapidos(t) {
     return '<div class="rapidas">' +
       bt('feita', '', 'Feita', '✔') +
       bt('nao', ' nf', 'Não feita', '✕') +
-      bt('dispensada', ' di', 'Dispensada', '🚫') +
+      bt('dispensada', ' di', 'Dispensada', '<span class="proib"></span>') +
       (t.podeAdiar ? bt('adiar', ' ad', 'Adiar', '⏰') : '') +
       '</div>';
   }
   return '<div class="rapidas">' +
     '<button class="ck" onclick="clicarFeito(' + js(t.id) + ')" aria-label="Feita">✔</button>' +
     '<button class="ck nf" onclick="naoFizDireto(' + js(t.id) + ')" aria-label="Não feita">✕</button>' +
-    '<button class="ck di" onclick="dispensarDireto(' + js(t.id) + ')" aria-label="Dispensada">🚫</button>' +
+    '<button class="ck di" onclick="dispensarDireto(' + js(t.id) + ')" aria-label="Dispensada"><span class="proib"></span></button>' +
     (t.podeAdiar ? '<button class="ck ad" onclick="adiarDireto(' + js(t.id) + ')" aria-label="Adiar">⏰</button>' : '') +
     '</div>';
 }
