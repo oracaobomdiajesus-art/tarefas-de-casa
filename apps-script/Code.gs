@@ -380,7 +380,7 @@ function getDados(dia, token) {
     adiadas: adiadasHoje_(c, dia),
     faxinas: c.tarefas.filter(t => t.ativa && t.folha === 'Faxina').map(t => ({ id: t.id, nome: t.nome })),
     faxinasElegiveis: faxinasElegiveis_(c, dia).map(t => t.id),
-    regras: { maeBloqueada: c.cfg.maeBloqueada },
+    regras: { maeBloqueada: c.cfg.maeBloqueada, usarLimite: c.cfg.usarLimite },
   };
 }
 

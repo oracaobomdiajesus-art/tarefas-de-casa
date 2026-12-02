@@ -501,7 +501,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h10');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -653,7 +653,9 @@ function atraso(t) {
 
 /** Horário que vale agora: o novo horário de uma tarefa adiada, ou o próximo horário do padrão. */
 /** Horário que vale agora: o novo horário (adiada), o próximo horário do padrão ou, sem horário, o limite do período. */
-function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (t.esperado > t.feitos ? limitePadrao(t) : ''); }
+function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAtivo() && t.esperado > t.feitos ? limitePadrao(t) : ''); }
+/** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
+function limiteAtivo() { return !(S.dados && S.dados.regras && S.dados.regras.usarLimite === false); }
 /** Tarefa sem horário: manhã e tarde vão até o limite da tarde; noite até o limite da noite. */
 function limitePadrao(t) { const l = S.dados.limites || {}; return t.folha === 'Noite' ? (l['Noite'] || '21:15') : (l['Tarde'] || '16:00'); }
 function ehLimite(t) { return !t.adiadoAte && !t.horarios[t.feitos]; }
@@ -869,7 +871,7 @@ function concluirTimer() {
 /** Depois do horário limite (ou em dia que já passou) o funcionário não marca mais; o ADM pode. */
 function encerrada(t) {
   if (S.dados.dia < S.dados.hoje) return true;
-  return S.dados.dia === S.dados.hoje && agoraMin() > minDe(limitePadrao(t));
+  return limiteAtivo() && S.dados.dia === S.dados.hoje && agoraMin() > minDe(limitePadrao(t));
 }
 /** Item 3: não bloqueia mais — só avisa que vai ficar marcada como atrasada (a pontuação é que sofre desconto). */
 function clicarFeito(id) {
