@@ -101,6 +101,9 @@
   .item.ok .n { text-decoration:line-through; color:#6b7280; }
   .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
   .ck.nf.ok { background:#b91c1c; color:#fff; } .ck.di.ok { background:#ea580c; border-color:#ea580c; color:#fff; } .ck.ad.ok { background:#2563eb; color:#fff; }
+  .compra .acoes button.on-orc { background:#dcfce7; border-color:#86efac; } .compra .acoes button.on-comp { background:#dbeafe; border-color:#93c5fd; }
+  .compra.comprado .n { text-decoration:line-through; color:#6b7280; }
+  .btn-link { display:inline-flex; align-items:center; padding:6px 10px; border:1px solid #d1d5db; border-radius:10px; text-decoration:none; color:#1d4ed8; font-size:14px; background:#fff; }
   .desf-otim.sel { background:#2563eb; border-color:#2563eb; color:#fff; }
   .chip-acao.desfazer { background:#dbeafe; color:#1e40af; }
   .desf-otim { margin-left:6px; border:1px solid #9ca3af; background:#fff; color:#374151; border-radius:10px; padding:4px 9px; font-size:13px; font-weight:600; align-self:center; white-space:nowrap; }
@@ -283,7 +286,7 @@
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
     'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
-    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm'];
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra'];
   function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
@@ -401,7 +404,7 @@ function montarNav() {
   corPeriodo();
   const adm = !!S.token;
   // funcionário vê só Hoje, Agenda e Desempenho; as abas do ADM aparecem depois da senha
-  const abas = [['hoje', 'Hoje'], ['agenda', 'Agenda'], ['des', 'Desempenho']].concat(adm ? [['conf', 'Conferir'], ['prog', 'Programação'], ['regras', 'Regras'], ['disp', 'Dispensadas']] : []);
+  const abas = [['hoje', 'Hoje'], ['agenda', 'Agenda'], ['des', 'Desempenho'], ['compras', 'Compras']].concat(adm ? [['conf', 'Conferir'], ['prog', 'Programação'], ['regras', 'Regras'], ['disp', 'Dispensadas']] : []);
   document.getElementById('nav').innerHTML = abas.map(a => '<button class="' + (S.aba === a[0] ? 'on' : '') + (['conf', 'prog', 'regras', 'disp'].includes(a[0]) ? ' lk' : '') +
     '" onclick="irAba(\'' + a[0] + '\')">' + a[1] + '</button>').join('');
   const b = document.getElementById('admbt');
@@ -461,6 +464,7 @@ function carregar() {
   if (S.aba === 'conf') return api('getConferencia', d, S.token).then(telaConf);
   if (S.aba === 'des') return S.token ? api('getDesempenho', S.des, d, S.token).then(telaDes) : api('getDesempenhoFunc', S.des, d).then(telaDesFunc);
   if (S.aba === 'regras') return configTela();
+  if (S.aba === 'compras') return api('getCompras').then(r => { S.compras = r; telaCompras(); });
   if (S.aba === 'prog') return api('getProgramacao', S.token).then(r => { S.prog = r; telaProg(); });
   if (S.aba === 'disp') return api('getDispensadas', S.token).then(telaDispensadas);
 }
@@ -503,7 +507,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h35');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v19h10');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -1425,6 +1429,68 @@ function telaProg() {
  * tarefa, ela simplesmente continua aparecendo aqui; não existe uma marcação de "resolvido" — a lista é só
  * um retrato de agora, então se a tarefa parar de ser dispensada ela sai da lista sozinha com o tempo.
  */
+/* ---------------- 🛒 Compras: lista com preço, orçamento, onde comprar e link (aba "Compras" da planilha) ---------------- */
+const reais = v => v === '' || v == null ? '' : 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+function telaCompras() {
+  const lista = S.compras || [];
+  const falta = lista.filter(c => !c.comprado), comprados = lista.filter(c => c.comprado);
+  const total = falta.reduce((s, c) => s + (Number(c.preco) || 0), 0);
+  const semPreco = falta.filter(c => c.preco === '').length;
+  cabecalho('🛒 Compras', falta.length + ' para comprar' + (comprados.length ? ' · ' + comprados.length + ' comprado(s)' : ''));
+  let h = '<div class="kpis"><div class="kpi"><b>' + falta.length + '</b><span>para comprar</span></div>' +
+    '<div class="kpi"><b>' + (total ? reais(total) : '—') + '</b><span>total aproximado' + (semPreco ? ' (' + semPreco + ' sem preço)' : '') + '</span></div>' +
+    '<div class="kpi"><b>' + falta.filter(c => c.orcamento).length + '/' + falta.length + '</b><span>orçamento feito</span></div></div>';
+  h += '<button class="btn ve" style="margin:10px 0" onclick="editarCompra(-1)">＋ Novo item</button>';
+  const cartaoC = c => {
+    const i = lista.indexOf(c);
+    return '<div class="item compra' + (c.comprado ? ' comprado' : '') + '">' +
+      '<div class="l1"><div class="n" onclick="editarCompra(' + i + ')">' + esc(c.item) + '</div>' +
+      '<span class="tempo" onclick="editarCompra(' + i + ')">' + (c.preco !== '' ? reais(c.preco) : '<i>sem preço</i>') + '</span></div>' +
+      '<div class="tags">' + [c.onde ? '📍 ' + esc(c.onde) : '', c.obs ? '📌 ' + esc(c.obs) : ''].filter(Boolean).join(' · ') + '</div>' +
+      '<div class="acoes">' +
+      '<button class="' + (c.orcamento ? 'on-orc' : '') + '" onclick="alternarCompra(' + i + ',\'orcamento\')">' + (c.orcamento ? '✅ Orçamento feito' : '☐ Orçamento') + '</button>' +
+      '<button class="' + (c.comprado ? 'on-comp' : '') + '" onclick="alternarCompra(' + i + ',\'comprado\')">' + (c.comprado ? '✅ Comprado' : '☐ Comprado') + '</button>' +
+      (c.link ? '<a class="btn-link" href="' + esc(/^https?:\/\//i.test(c.link) ? c.link : 'https://' + c.link) + '" target="_blank" rel="noopener">🔗 Link</a>' : '') +
+      '<button onclick="editarCompra(' + i + ')" aria-label="Editar">✏️</button></div></div>';
+  };
+  h += '<h3>Para comprar (' + falta.length + ')</h3>' + (falta.length ? falta.map(cartaoC).join('') : '<p class="vazio">Nada para comprar 🙌</p>');
+  if (comprados.length) h += secao('comprados', '✔ Comprados', comprados.length, comprados.map(cartaoC).join(''));
+  document.getElementById('conteudo').innerHTML = h;
+}
+/** Liga/desliga "Orçamento feito" ou "Comprado" na hora; grava por trás. */
+function alternarCompra(i, campo) {
+  const c = S.compras[i]; if (!c) return;
+  c[campo] = !c[campo];
+  telaCompras();
+  salvarFundo('salvarCompra', [Object.assign({}, c, { itemOriginal: c.item })], () => {});
+}
+function editarCompra(i) {
+  const c = i >= 0 ? S.compras[i] : { item: '', preco: '', orcamento: false, onde: '', link: '', comprado: false, obs: '' };
+  const campo = (id, rot, v, tipo, ph) => '<label class="c">' + rot + '</label><input id="cp_' + id + '" type="' + (tipo || 'text') + '"' + (tipo === 'number' ? ' step="0.01" inputmode="decimal"' : '') + ' value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>';
+  abrir('<h2>' + (i >= 0 ? '✏️ Editar item' : '＋ Novo item') + '</h2>' +
+    campo('item', 'Item', c.item) + campo('preco', 'Preço aproximado (R$)', c.preco, 'number', 'ex.: 49,90') +
+    campo('onde', 'Onde comprar', c.onde, 'text', 'loja ou site') + campo('link', 'Link', c.link, 'url', 'https://...') +
+    campo('obs', 'Observação', c.obs) +
+    '<label class="c" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="cp_orcamento" type="checkbox"' + (c.orcamento ? ' checked' : '') + '> Orçamento feito</label>' +
+    '<label class="c" style="display:flex;gap:8px;align-items:center"><input id="cp_comprado" type="checkbox"' + (c.comprado ? ' checked' : '') + '> Comprado</label>' +
+    '<div class="grade2" style="margin-top:12px">' + (i >= 0 ? '<button class="btn ro" onclick="excluirCompraTela(' + i + ')">🗑 Excluir</button>' : '<button class="btn sec" onclick="fechar()">Cancelar</button>') +
+    '<button class="btn ve" onclick="salvarCompraTela(' + i + ')">Salvar</button></div>');
+  setTimeout(() => { const el = document.getElementById('cp_item'); if (el && i < 0) el.focus(); }, 50);
+}
+function salvarCompraTela(i) {
+  const v = id => document.getElementById('cp_' + id);
+  const antigo = i >= 0 ? S.compras[i] : null;
+  const o = { item: v('item').value.trim(), preco: v('preco').value.trim(), onde: v('onde').value.trim(), link: v('link').value.trim(),
+    obs: v('obs').value.trim(), orcamento: v('orcamento').checked, comprado: v('comprado').checked,
+    linha: antigo ? antigo.linha : 0, itemOriginal: antigo ? antigo.item : '' };
+  if (!o.item) return toast('Digite o nome do item');
+  api('salvarCompra', o).then(r => { S.compras = r; fechar(); telaCompras(); toast('🛒 Salvo'); });
+}
+function excluirCompraTela(i) {
+  const c = S.compras[i];
+  confirmar('🗑 Excluir item', 'Tirar "' + c.item + '" da lista de compras?', 'Excluir', () =>
+    api('excluirCompra', c.linha, c.item).then(r => { S.compras = r; telaCompras(); toast('Item excluído'); }));
+}
 function telaDispensadas(lista) {
   cabecalho('Dispensadas (30 dias)', lista.length + ' tarefa(s) com pelo menos 1 dispensa');
   let h = '<p class="tags">Uma dispensa isolada não precisa de nada — é o escape normal pra imprevisto, doença etc.' +

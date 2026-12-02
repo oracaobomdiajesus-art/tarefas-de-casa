@@ -1133,6 +1133,75 @@ function salvarConfig(valores, token) {
   return getConfigAdm(token);
 }
 
+/* ============================== LISTA DE COMPRAS (aba "Compras") ============================== */
+
+const ABA_COMPRAS = 'Compras';
+const CAB_COMPRAS = ['Item', 'Preço aproximado (R$)', 'Orçamento feito', 'Onde comprar', 'Link', 'Comprado', 'Observação'];
+
+function abaCompras_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(ABA_COMPRAS);
+  if (!sh) {
+    sh = ss.insertSheet(ABA_COMPRAS);
+    sh.getRange(1, 1, 1, CAB_COMPRAS.length).setValues([CAB_COMPRAS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/** Lista de compras: cada item com o número da linha (usado para salvar/excluir). */
+function getCompras() {
+  const sh = abaCompras_();
+  const n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, CAB_COMPRAS.length).getValues()
+    .map((r, i) => ({
+      linha: i + 2, item: String(r[0] || '').trim(), preco: r[1] === '' ? '' : Number(r[1]) || 0,
+      orcamento: r[2] === true || String(r[2]).toUpperCase() === 'TRUE', onde: String(r[3] || ''), link: String(r[4] || ''),
+      comprado: r[5] === true || String(r[5]).toUpperCase() === 'TRUE', obs: String(r[6] || ''),
+    }))
+    .filter(x => x.item);
+}
+
+/** Cria (sem linha) ou altera um item. Confere o nome antigo para não gravar na linha errada se a lista mudou. */
+function salvarCompra(o) {
+  o = o || {};
+  const item = String(o.item || '').trim();
+  if (!item) throw new Error('Digite o nome do item.');
+  const preco = String(o.preco === undefined ? '' : o.preco).replace(',', '.').trim();
+  if (preco !== '' && isNaN(Number(preco))) throw new Error('Preço: digite só o número, ex.: 49,90');
+  const linhaVals = [item, preco === '' ? '' : Number(preco), !!o.orcamento, String(o.onde || '').trim(), String(o.link || '').trim(), !!o.comprado, String(o.obs || '').trim()];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = abaCompras_();
+    let linha = Number(o.linha) || 0;
+    if (linha >= 2) {
+      const atual = String(sh.getRange(linha, 1).getValue()).trim();
+      if (atual !== String(o.itemOriginal || item).trim()) {
+        const lista = getCompras().find(x => x.item === String(o.itemOriginal || item).trim());
+        linha = lista ? lista.linha : 0;
+      }
+    }
+    if (linha < 2) linha = Math.max(sh.getLastRow(), 1) + 1;
+    sh.getRange(linha, 1, 1, CAB_COMPRAS.length).setValues([linhaVals]);
+    sh.getRange(linha, 3).insertCheckboxes();
+    sh.getRange(linha, 6).insertCheckboxes();
+  } finally { lock.releaseLock(); }
+  return RESP_LEVE_ ? null : getCompras();
+}
+
+function excluirCompra(linha, item) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = abaCompras_();
+    const x = getCompras().find(c => c.linha === Number(linha) && c.item === String(item).trim()) || getCompras().find(c => c.item === String(item).trim());
+    if (x) sh.deleteRow(x.linha);
+  } finally { lock.releaseLock(); }
+  return getCompras();
+}
+
 /* ============================== AGENDA ============================== */
 
 function getAgenda(tipo, dia, token) {
@@ -2124,6 +2193,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
+  getCompras, salvarCompra, excluirCompra,
 };
 
 function doPost(e) {
