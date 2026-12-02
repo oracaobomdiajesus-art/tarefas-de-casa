@@ -96,6 +96,7 @@
   .cartao.otim-disp { background:#fef3c7; border-color:#fcd34d; }
   .selo-otim { font-weight:700; font-size:13px; padding:5px 9px; border-radius:10px; background:#16a34a; color:#fff; white-space:nowrap; align-self:center; }
   .otim-nao .selo-otim { background:#b91c1c; } .otim-disp .selo-otim { background:#92400e; }
+  .cartao.otim-adiar { background:#e0f2fe; border-color:#7dd3fc; } .otim-adiar .selo-otim { background:#0369a1; }
   #seloSync { position:fixed; left:12px; bottom:12px; background:#1d2330; color:#fff; font-size:12px; padding:5px 11px; border-radius:99px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:50; }
   #seloSync.on { opacity:.92; }
   body.com-timer #seloSync, body.com-selecao #seloSync { bottom:104px; }
@@ -586,6 +587,7 @@ function telaHoje() {
       (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(a.id) + ')">✏️ Editar</button>' : '') +
       '</div></div>').join(''));
   }
+  h += '<p class="tags" style="text-align:center;opacity:.6;margin-top:18px">versão 02/12 · 17h30</p>';
   document.getElementById('conteudo').innerHTML = h;
   Object.keys(S.otim).forEach(id => marcarLinha(id, S.otim[id]));
   fixarGrupos();
@@ -908,17 +910,29 @@ function juntarFrases(partes) {
   if (partes.length <= 1) return partes.join('');
   return partes.slice(0, -1).join(', ') + ' e ' + partes[partes.length - 1];
 }
+/** Salvar da seleção: marca as linhas na hora (sem tela de "Salvando" e sem mover nada) e grava em segundo plano. */
 function salvarSelecao() {
   const itens = Object.keys(S.selAcoes).map(id => ({ id, acao: S.selAcoes[id] }));
   if (!itens.length) return;
-  api('aplicarVarias', itens, S.dados.dia, S.token).then(r => {
-    S.dados = r.dados; S.selAcoes = {}; S.modoSelecao = false; telaHoje();
-    const partes = ['feita', 'nao', 'dispensada', 'adiar'].filter(a => r.contagem[a])
-      .map(a => r.contagem[a] + ' ' + (r.contagem[a] === 1 ? ROTULO_SING[a] : ROTULO_PLUR[a]));
-    if (partes.length) toast(juntarFrases(partes));
-    if (r.ignorados.length) {
-      const nomes = r.ignorados.map(id => { const t = S.dados.itens.find(x => x.id === id); return t ? t.nome : id; }).join(', ');
-      setTimeout(() => toast('⚠️ ' + r.ignorados.length + ' não pôde(puderam) ser aplicada(s): ' + nomes + ' (sem dia disponível ou tarefa de dia fixo)'), partes.length ? 2600 : 0);
+  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0 };
+  itens.forEach(x => {
+    cont[x.acao]++;
+    const t = item(x.id); if (!t) return;
+    const ac = { feita: 'feita', nao: 'nao', dispensada: 'disp', adiar: 'adiar' }[x.acao];
+    if (ac !== 'adiar') aplicarLocal(t, ac, {});
+    (S.otim = S.otim || {})[x.id] = ac;
+  });
+  versaoAcoes++;
+  S.selAcoes = {}; S.modoSelecao = false; telaHoje();
+  const partes = ['feita', 'nao', 'dispensada', 'adiar'].filter(a => cont[a])
+    .map(a => cont[a] + ' ' + (cont[a] === 1 ? ROTULO_SING[a] : ROTULO_PLUR[a]));
+  if (partes.length) toast(juntarFrases(partes));
+  salvarFundo('aplicarVarias', [itens, S.dados.dia, S.token], r => {
+    if (r && r.ignorados && r.ignorados.length) {
+      const nomes = r.ignorados.map(id => { const t = item(id); return t ? t.nome : id; }).join(', ');
+      toast('⚠️ Não deu para aplicar em: ' + nomes);
+      r.ignorados.forEach(id => { delete S.otim[id]; });
+      return false; // pede para recarregar o estado real
     }
   });
 }
@@ -943,7 +957,7 @@ function aplicarLocal(t, acao, extra) {
   else if (acao === 'disp') { t.disp++; t.motivos = (t.motivos || []).concat(['Dispensada: ']); }
 }
 function marcarLinha(id, acao) {
-  const rotulo = { feita: '✔ Feita', nao: '✕ Não feita', disp: '🚫 Dispensada' }[acao];
+  const rotulo = { feita: '✔ Feita', nao: '✕ Não feita', disp: '🚫 Dispensada', adiar: '⏰ Adiada' }[acao];
   const sel = '[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
@@ -963,11 +977,11 @@ function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
   toast(aviso);
   salvarFundo(fn, args);
 }
-function salvarFundo(fn, args) {
+function salvarFundo(fn, args, depois) {
   salvando++; seloSync('⏳ Salvando…');
   filaSalvar = filaSalvar.then(() => new Promise(fim => {
     google.script.run.leve()
-      .withSuccessHandler(() => { salvando--; fimSalvar(true); fim(); })
+      .withSuccessHandler(r => { salvando--; const ok = !(depois && depois(r) === false); fimSalvar(ok); fim(); })
       .withFailureHandler(e => {
         salvando--; toast('⚠️ Não salvou: ' + ((e && e.message) || 'erro')); fimSalvar(false); fim();
       })[fn](...args);
