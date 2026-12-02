@@ -567,12 +567,12 @@ function telaHoje() {
     (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
   if (soNao.length) {
     h += secao('naofeitas', '✕ Não feitas', soNao.length, soNao.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.join(' · ')) + '</div>' +
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
       acoesItem(t) + '</div>').join(''));
   }
   if (soDisp.length) {
     h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.join(' · ')) + '</div>' +
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
       acoesItem(t) + '</div>').join(''));
   }
   // Tarefas que saíram do painel de hoje porque foram adiadas pra OUTRO DIA (ex.: "próxima folga") — sem
