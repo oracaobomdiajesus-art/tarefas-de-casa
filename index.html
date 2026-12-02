@@ -82,6 +82,15 @@
   .rapidas .ck { width:32px; height:32px; font-size:15px; }
   .filha .rapidas .ck { width:27px; height:27px; font-size:13px; }
   .ck.nf { border-color:#b91c1c; color:#b91c1c; }
+  .regra { border:1px solid #e5e7eb; border-radius:14px; padding:12px; margin:10px 0; background:#fff; }
+  .regra.desl { background:#f3f4f6; } .regra.desl .regra-campos { opacity:.45; }
+  .regra-topo { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px; }
+  .regra-campos { margin-top:6px; }
+  .chave { position:relative; width:48px; height:28px; flex-shrink:0; }
+  .chave input { opacity:0; width:0; height:0; position:absolute; }
+  .chave span { position:absolute; inset:0; background:#d1d5db; border-radius:14px; transition:.2s; }
+  .chave span::before { content:''; position:absolute; width:22px; height:22px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+  .chave input:checked + span { background:#16a34a; } .chave input:checked + span::before { transform:translateX(20px); }
   .ck.di { border-color:#ea580c; color:#ea580c; display:inline-flex; align-items:center; justify-content:center; padding:0; }
   /* Dispensada: círculo cortado desenhado em CSS (o emoji 🚫 não aceita mudar de cor) */
   .proib { display:inline-block; position:relative; width:58%; height:58%; border:2.5px solid currentColor; border-radius:50%; box-sizing:border-box; }
@@ -390,8 +399,8 @@ function montarNav() {
   corPeriodo();
   const adm = !!S.token;
   // funcionário vê só Hoje, Agenda e Desempenho; as abas do ADM aparecem depois da senha
-  const abas = [['hoje', 'Hoje'], ['agenda', 'Agenda'], ['des', 'Desempenho']].concat(adm ? [['conf', 'Conferir'], ['prog', 'Programação'], ['disp', 'Dispensadas']] : []);
-  document.getElementById('nav').innerHTML = abas.map(a => '<button class="' + (S.aba === a[0] ? 'on' : '') + (['conf', 'prog', 'disp'].includes(a[0]) ? ' lk' : '') +
+  const abas = [['hoje', 'Hoje'], ['agenda', 'Agenda'], ['des', 'Desempenho']].concat(adm ? [['conf', 'Conferir'], ['prog', 'Programação'], ['regras', 'Regras'], ['disp', 'Dispensadas']] : []);
+  document.getElementById('nav').innerHTML = abas.map(a => '<button class="' + (S.aba === a[0] ? 'on' : '') + (['conf', 'prog', 'regras', 'disp'].includes(a[0]) ? ' lk' : '') +
     '" onclick="irAba(\'' + a[0] + '\')">' + a[1] + '</button>').join('');
   const b = document.getElementById('admbt');
   b.textContent = adm ? 'ADM ✓' : '⚙️';
@@ -417,7 +426,7 @@ function mover(n) {
 }
 
 function irAba(a) {
-  if (['conf', 'prog'].includes(a) && !S.token) return pedirSenha(a);
+  if (['conf', 'prog', 'regras'].includes(a) && !S.token) return pedirSenha(a);
   S.aba = a; montarNav(); carregar();
 }
 
@@ -449,6 +458,7 @@ function carregar() {
   if (S.aba === 'agenda') return api('getAgenda', S.ag, d, S.token).then(telaAgenda);
   if (S.aba === 'conf') return api('getConferencia', d, S.token).then(telaConf);
   if (S.aba === 'des') return S.token ? api('getDesempenho', S.des, d, S.token).then(telaDes) : api('getDesempenhoFunc', S.des, d).then(telaDesFunc);
+  if (S.aba === 'regras') return configTela();
   if (S.aba === 'prog') return api('getProgramacao', S.token).then(r => { S.prog = r; telaProg(); });
   if (S.aba === 'disp') return api('getDispensadas', S.token).then(telaDispensadas);
 }
@@ -466,7 +476,7 @@ function entrar(depois) {
     montarNav(); carregar();
   });
 }
-function sairAdm() { S.token = ''; gravarLS('token', ''); if (['conf', 'prog'].includes(S.aba)) S.aba = 'hoje'; montarNav(); carregar(); toast('Saiu do ADM'); }
+function sairAdm() { S.token = ''; gravarLS('token', ''); if (['conf', 'prog', 'regras'].includes(S.aba)) S.aba = 'hoje'; montarNav(); carregar(); toast('Saiu do ADM'); }
 
 /* ================= HOJE ================= */
 function feitaTotal(t) { return t.feitos + t.disp + t.nao >= t.esperado && t.esperado > 0; }
@@ -491,7 +501,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v17h45');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -802,7 +812,7 @@ function cartao(t, filhas, filha) {
  */
 function botoesRapidos(t) {
   if (S.modoSelecao) {
-    if (t.temSubsPalco) return '';
+    if (maeTravada(t)) return '';
     const atual = S.selAcoes[t.id] || '';
     const bt = (acao, cls, label, emoji) => '<button class="ck' + cls + (atual === acao ? ' ok' : '') +
       '" onclick="escolherAcaoItem(' + js(t.id) + ',' + js(acao) + ')" aria-label="' + label + '">' + emoji + '</button>';
@@ -864,7 +874,7 @@ function encerrada(t) {
 /** Item 3: não bloqueia mais — só avisa que vai ficar marcada como atrasada (a pontuação é que sofre desconto). */
 function clicarFeito(id) {
   const t = item(id);
-  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  if (maeTravada(t)) return toast('Marque as subtarefas: a mãe conclui automaticamente (dá para mudar em ⚙️ Regras).');
   const atrasada = t && encerrada(t);
   concluir(id, t ? escolhaDe(t) : '', atrasada);
 }
@@ -923,8 +933,10 @@ function salvarSelecao() {
     cont[x.acao]++;
     const t = item(x.id); if (!t) return;
     const ac = { feita: 'feita', nao: 'nao', dispensada: 'disp', adiar: 'adiar' }[x.acao];
-    if (ac !== 'adiar') aplicarLocal(t, ac, {});
-    (S.otim = S.otim || {})[x.id] = ac;
+    S.otim = S.otim || {};
+    if (t.temSubsPalco) { if (ac !== 'adiar') marcarFilhasLocal(t, ac); }
+    else if (ac !== 'adiar') aplicarLocal(t, ac, {});
+    S.otim[x.id] = ac;
   });
   versaoAcoes++;
   S.selAcoes = {}; S.modoSelecao = false; telaHoje();
@@ -974,7 +986,16 @@ function marcarLinha(id, acao) {
 function desfazerLinha(id) {
   const acao = S.otim && S.otim[id], t = item(id), dia = S.dados.dia;
   if (!acao || !t) return;
-  if (acao === 'feita') { t.feitos = Math.max(0, t.feitos - 1); (t.feitosLista || []).pop(); }
+  const desf = (x, a) => {
+    if (a === 'feita') { x.feitos = Math.max(0, x.feitos - 1); (x.feitosLista || []).pop(); }
+    else if (a === 'nao') { x.nao = Math.max(0, x.nao - 1); (x.motivos || []).pop(); }
+    else if (a === 'disp') { x.disp = Math.max(0, x.disp - 1); (x.motivos || []).pop(); }
+  };
+  if (t.temSubsPalco && S.otimMae && S.otimMae[id]) {
+    S.otimMae[id].forEach(fid => { const f = item(fid); if (f) desf(f, S.otim[fid]); delete S.otim[fid]; });
+    delete S.otimMae[id];
+    desf(t, 'feita');
+  } else if (acao === 'feita') { t.feitos = Math.max(0, t.feitos - 1); (t.feitosLista || []).pop(); }
   else if (acao === 'nao') { t.nao = Math.max(0, t.nao - 1); (t.motivos || []).pop(); }
   else if (acao === 'disp') { t.disp = Math.max(0, t.disp - 1); (t.motivos || []).pop(); }
   delete S.otim[id];
@@ -984,14 +1005,24 @@ function desfazerLinha(id) {
   const fn = acao === 'feita' ? 'desfazer' : acao === 'adiar' ? 'desfazerAdiar' : 'desfazerNao';
   salvarFundo(fn, [id, dia, S.token]);
 }
+/** Regra "Mãe só conclui com as filhas": ligada (padrão) = mãe com subtarefas não marca direto. */
+function maeTravada(t) { return !!(t && t.temSubsPalco && !(S.dados && S.dados.regras && S.dados.regras.maeBloqueada === false)); }
+/** Mãe liberada: marca localmente as subtarefas em aberto com a mesma ação e a mãe como concluída. */
+function marcarFilhasLocal(t, acao) {
+  const filhas = S.dados.itens.filter(x => x.mae === t.id && !feitaTotal(x));
+  S.otimMae = S.otimMae || {};
+  S.otimMae[t.id] = filhas.map(f => { aplicarLocal(f, acao, {}); S.otim[f.id] = acao; return f.id; });
+  aplicarLocal(t, 'feita', {});
+}
 function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
   const t = S.dados && S.dados.dia === dia ? item(id) : null;
   if (!t) { // sem a tarefa na tela (ex.: cronômetro de outro dia): caminho completo, como antes
     api(fn, ...args).then(r => { S.dados = r; telaHoje(); toast(aviso); });
     return;
   }
-  aplicarLocal(t, acao, extra || {});
   versaoAcoes++;
+  if (t.temSubsPalco) { S.otim = S.otim || {}; marcarFilhasLocal(t, acao); S.otim[id] = acao; telaHoje(); toast(aviso); salvarFundo(fn, args); return; }
+  aplicarLocal(t, acao, extra || {});
   if (feitaTotal(t)) { marcarLinha(id, acao); atualizarKpis(); } else telaHoje();
   toast(aviso);
   salvarFundo(fn, args);
@@ -1069,13 +1100,13 @@ function enviarAviso() {
 /** Não feita, direto (sem tela de motivo). Mesmo aviso de clicarFeito para mãe com subtarefas (evita round-trip ao servidor). */
 function naoFizDireto(id) {
   const t = item(id);
-  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  if (maeTravada(t)) return toast('Marque as subtarefas: a mãe conclui automaticamente (dá para mudar em ⚙️ Regras).');
   acaoRapida('naoFiz', id, S.dados.dia, 'nao', [id, S.dados.dia, '', S.token], {}, '✕ Marcada como não feita');
 }
 /** Dispensada, direto (sem tela de motivo). */
 function dispensarDireto(id) {
   const t = item(id);
-  if (t && t.temSubsPalco) return toast('Marque as subtarefas: a mãe conclui automaticamente.');
+  if (maeTravada(t)) return toast('Marque as subtarefas: a mãe conclui automaticamente (dá para mudar em ⚙️ Regras).');
   acaoRapida('dispensar', id, S.dados.dia, 'disp', [id, S.dados.dia, '', S.token], {}, '🚫 Dispensada');
 }
 /**
@@ -1097,7 +1128,8 @@ function adiarDireto(id) {
 function mais(id) {
   const t = item(id);
   let h = '<h2>' + esc(t.nome) + '</h2>';
-  if (t.temSubsPalco) h += '<p class="tags roxo">Esta tarefa conclui automaticamente quando todas as subtarefas forem marcadas (Feita ou Não feita).</p>';
+  if (maeTravada(t)) h += '<p class="tags roxo">Esta tarefa conclui automaticamente quando todas as subtarefas forem marcadas (Feita ou Não feita).</p>';
+  else if (t.temSubsPalco) h += '<p class="tags roxo">Marcar esta tarefa marca também todas as subtarefas dela de hoje.</p>';
   if (t.flex) h += '<label class="c">📅 Mudar para outro dia' + (t.fimPeriodo ? ' (até ' + br(t.fimPeriodo) + ')' : '') + '</label><input type="date" id="novoDia" min="' + S.dados.hoje + '"' + (t.fimPeriodo ? ' max="' + t.fimPeriodo + '"' : '') + '><button class="btn sec" onclick="mudarDia(' + js(id) + ')">Mudar dia</button>';
   if (t.faxina) {
     // Item 5: só oferece como alternativa faxinas elegíveis (não encaixadas hoje e ainda não feitas no período).
@@ -1322,7 +1354,7 @@ function telaProg() {
   const tags = [...new Set(p.tarefas.filter(t => !t.mae).map(t => t.tag1).filter(Boolean))].sort();
   let h = '<div class="chips"><button class="chip' + (!S.progFiltro ? ' on' : '') + '" onclick="S.progFiltro=\'\';telaProg()">Todas</button>' +
     tags.map(t => '<button class="chip' + (S.progFiltro === t ? ' on' : '') + '" onclick="S.progFiltro=' + js(t) + ';telaProg()">' + esc(t) + '</button>').join('') + '</div>';
-  h += '<div class="grade2" style="margin-top:8px"><button class="btn ve" onclick="editar(\'\')">＋ Nova tarefa</button><button class="btn sec" onclick="configTela()">⚙️ Configurações do app</button></div>';
+  h += '<div class="grade2" style="margin-top:8px"><button class="btn ve" onclick="editar(\'\')">＋ Nova tarefa</button><button class="btn sec" onclick="configTela()">⚙️ Regras</button></div>';
   const todasMaes = p.tarefas.filter(t => !t.mae && (!S.progFiltro || t.tag1 === S.progFiltro));
   const maes = todasMaes.filter(t => t.ativa); // a rotina em uso; as desativadas ficam na Biblioteca (abaixo)
   ['Manhã', 'Tarde', 'Noite', 'Faxina', ''].forEach(fl => {
@@ -1376,38 +1408,60 @@ function telaDispensadas(lista) {
   });
   document.getElementById('conteudo').innerHTML = h;
 }
+/* ---------------- ⚙️ Regras: central com liga/desliga e ajustes (tudo gravado na aba Config) ---------------- */
+const REGRAS = [
+  { titulo: '📅 Escala de trabalho e folga', campos: ['Escala de folga', 'Folga de referência'],
+    txt: 'Define quais dias são de trabalho e quais são de folga. As tarefas de folga e de trabalho seguem essa escala.' },
+  { titulo: '🚀 Início da rotina', campos: ['Início da rotina atual'],
+    txt: 'Dias antes desta data não cobram tarefa nem contam na pontuação.' },
+  { titulo: '⏰ Horário limite e desconto por atraso', chave: 'Horário limite ativo',
+    campos: ['Valor da tarefa atrasada (%)', 'Tolerância padrão (min)', 'Limite Manhã', 'Limite Tarde', 'Limite Noite', 'Limite Noite especial', 'Dias do limite especial'],
+    txt: 'Ligada: tarefa feita depois do horário dela (ou, sem horário, depois do limite do turno) vale menos na pontuação. Desligada: atraso não desconta nada.' },
+  { titulo: '🐟 Meta da semana', campos: ['Meta de cumprimento (%)'],
+    txt: '🐟 quando a semana chega nesta porcentagem; ✝️ abaixo dela.' },
+  { titulo: '🌙 Fechar o dia automaticamente', chave: 'Fechar dia automaticamente',
+    txt: 'Ligada: na virada do dia, tudo que ficou sem marcação vira "não feita" sozinho. Desligada: fica sem marcação.' },
+  { titulo: '↪️ Sobra do sábado vai para o domingo', chave: 'Sobra do sábado vai pro domingo',
+    txt: 'Ligada: obrigatória de fim de semana que não foi feita no sábado passa para o domingo, sem contar falta. Desligada: vira "não feita" no sábado.' },
+  { titulo: '👩‍👧 Tarefa mãe só conclui com as filhas', chave: 'Mãe só conclui com as filhas',
+    txt: 'Ligada: é preciso marcar cada subtarefa e a mãe conclui sozinha. Desligada: marcar a mãe marca todas as subtarefas do dia juntas.' },
+  { titulo: '🪣 Faxinas por dia', campos: ['Faxinas por dia (máx)'],
+    txt: 'Quantas faxinas o app encaixa sozinho em cada dia de folga. Você ainda pode escolher mais pelo 🔄.' },
+];
+const ROTULO_CFG = {
+  'Escala de folga': 'Escala', 'Folga de referência': 'Folga de referência (só na alternada)', 'Início da rotina atual': 'Começa em',
+  'Valor da tarefa atrasada (%)': 'Tarefa atrasada vale (%)', 'Tolerância padrão (min)': 'Tolerância (min)',
+  'Limite Manhã': 'Limite da manhã', 'Limite Tarde': 'Limite da tarde', 'Limite Noite': 'Limite da noite',
+  'Limite Noite especial': 'Limite da noite especial', 'Dias do limite especial': 'Dias do limite especial (ex.: Ter; Sex)',
+  'Meta de cumprimento (%)': 'Meta (%)', 'Faxinas por dia (máx)': 'Máximo por dia',
+};
 function configTela() {
   api('getConfigAdm', S.token).then(lista => {
-    const CHECKS = ['Horário limite ativo', 'Fechar dia automaticamente'];
-    const tipo = k => CHECKS.indexOf(k) >= 0 ? 'checkbox' : k.indexOf('Limite') === 0 ? 'time' : k === 'Folga de referência' || k === 'Início da rotina atual' ? 'date' : k === 'Dias do limite especial' ? 'text' : 'number';
-    const ajuda = {
-      'Limite Manhã': 'Hora limite para iniciar tarefas da manhã.',
-      'Limite Tarde': 'Tarefas da manhã e da tarde sem horário (e adiamentos) vão até aqui.',
-      'Limite Noite': 'Tarefas da noite sem horário (e adiamentos) vão até aqui.',
-      'Limite Noite especial': 'Limite da noite nos dias especiais abaixo.',
-      'Dias do limite especial': 'Ex.: Ter; Sex',
-      'Meta de cumprimento (%)': '🐟 a partir deste valor.',
-      'Faxinas por dia (máx)': 'Quantas faxinas o app encaixa por dia.',
-      'Escala de folga': '5x2: segunda a sexta é trabalho; sábado e domingo são folga. Alternada: dia sim, dia não.',
-      'Início da rotina atual': 'Opcional. Dias antes desta data não cobram tarefa (evita cobrar a rotina nova no passado).',
-      'Folga de referência': 'Só vale na escala alternada: um dia que foi folga (dia sim, dia não a partir dele).',
-      'Horário limite ativo': 'Se desligado, tarefa feita atrasada não desconta mais nada na pontuação.',
-      'Fechar dia automaticamente': 'Se ligado, ao virar o dia tudo sem marcação vira "não feita" sozinho (tem mais prioridade que o horário individual).',
-    };
-    abrir('<h2>⚙️ Configurações do app</h2>' + lista.map((c, i) =>
-      (c.chave === 'Escala de folga'
-        ? '<label class="c">' + esc(c.chave) + '</label><select id="cfg' + i + '" data-chave="' + esc(c.chave) + '"><option value="5x2"' + (c.valor === '5x2' ? ' selected' : '') + '>5x2 — seg a sex trabalho, sáb e dom folga</option><option value="alternada"' + (c.valor !== '5x2' ? ' selected' : '') + '>Alternada — dia sim, dia não</option></select>'
-        : tipo(c.chave) === 'checkbox'
-        ? '<label class="c" style="display:flex;gap:8px;align-items:center;font-size:15px;color:#1d2330;margin-top:10px"><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="checkbox"' + (c.valor === 'TRUE' ? ' checked' : '') + '> ' + esc(c.chave) + '</label>'
-        : '<label class="c">' + esc(c.chave) + '</label><input id="cfg' + i + '" data-chave="' + esc(c.chave) + '" type="' + tipo(c.chave) + '" value="' + esc(c.valor) + '">') +
-      (ajuda[c.chave] ? '<div class="tags" style="font-size:13px">' + esc(ajuda[c.chave]) + '</div>' : '')).join('') +
-      '<button class="btn ve" onclick="salvarConfigTela(' + lista.length + ')">Salvar configurações</button>');
+    const val = {}; lista.forEach(c => { val[c.chave] = c.valor; });
+    const tipo = k => k.indexOf('Limite') === 0 ? 'time' : k === 'Folga de referência' || k === 'Início da rotina atual' ? 'date' : k === 'Dias do limite especial' ? 'text' : 'number';
+    const campo = k => k === 'Escala de folga'
+      ? '<label class="c">' + esc(ROTULO_CFG[k]) + '</label><select data-chave="' + esc(k) + '"><option value="5x2"' + (val[k] === '5x2' ? ' selected' : '') + '>5x2 — seg a sex trabalho, sáb e dom folga</option><option value="alternada"' + (val[k] !== '5x2' ? ' selected' : '') + '>Alternada — dia sim, dia não</option></select>'
+      : '<label class="c">' + esc(ROTULO_CFG[k] || k) + '</label><input data-chave="' + esc(k) + '" type="' + tipo(k) + '" value="' + esc(val[k] || '') + '">';
+    let h = '<h2>⚙️ Regras</h2><p class="tags">Ligue, desligue e ajuste. O app passa a seguir na hora em que você salvar.</p>';
+    REGRAS.forEach(r => {
+      if (r.chave && !(r.chave in val)) return; // servidor antigo: ainda não conhece essa regra
+      const campos = (r.campos || []).filter(k => k in val);
+      if (!r.chave && !campos.length) return;
+      const lig = r.chave ? val[r.chave] === 'TRUE' : true;
+      h += '<div class="regra' + (lig ? '' : ' desl') + '"><div class="regra-topo"><b>' + r.titulo + '</b>' +
+        (r.chave ? '<label class="chave"><input type="checkbox" data-chave="' + esc(r.chave) + '"' + (lig ? ' checked' : '') +
+          ' onchange="this.closest(\'.regra\').classList.toggle(\'desl\', !this.checked)"><span></span></label>' : '') + '</div>' +
+        '<div class="tags">' + esc(r.txt) + '</div>' + (campos.length ? '<div class="regra-campos">' + campos.map(campo).join('') + '</div>' : '') + '</div>';
+    });
+    h += '<button class="btn ve" onclick="salvarConfigTela()">Salvar regras</button>';
+    if (S.aba === 'regras') { cabecalho('⚙️ Regras', 'Central de regras do app'); document.getElementById('conteudo').innerHTML = '<div id="telaRegras">' + h.replace('<h2>⚙️ Regras</h2>', '') + '</div>'; }
+    else abrir('<div id="telaRegras">' + h + '</div>');
   });
 }
-function salvarConfigTela(n) {
+function salvarConfigTela() {
   const v = {};
-  for (let i = 0; i < n; i++) { const el = document.getElementById('cfg' + i); v[el.dataset.chave] = el.type === 'checkbox' ? (el.checked ? 'TRUE' : 'FALSE') : el.value; }
-  api('salvarConfig', v, S.token).then(() => { fechar(); toast('Configurações salvas ✓'); });
+  document.querySelectorAll('#telaRegras [data-chave]').forEach(el => { v[el.dataset.chave] = el.type === 'checkbox' ? (el.checked ? 'TRUE' : 'FALSE') : el.value; });
+  api('salvarConfig', v, S.token).then(() => { fechar(); toast('Regras salvas ✓'); if (S.aba === 'hoje') carregar(); });
 }
 function usarBiblioteca(id) {
   api('definirAtiva', id, true, S.token).then(r => { S.prog = r; telaProg(); toast('➕ Tarefa trazida para a rotina'); });

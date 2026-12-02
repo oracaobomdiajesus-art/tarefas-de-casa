@@ -30,6 +30,7 @@ const CAMPOS = [
 ];
 const TIPOS = ['Faxina casa', 'Limpeza casa', 'Finalização casa', 'Pessoal folga', 'Pessoal trabalho', 'Pessoal'];
 /** Desconto aplicado ao "cumprido" de uma tarefa feita com atraso (prazo individual ou limite do turno). Ajuste aqui. */
+/** Padrão do "Valor da tarefa atrasada (%)" — a regra fica na aba Config (ver lerConfig_ → cfg.fatorAtraso). */
 const FATOR_ATRASO = 0.7;
 /** Chave interna (não aparece em Configurações) onde fica guardado até que dia já foi fechado automaticamente. */
 const CHAVE_ULTIMO_FECHADO = 'Último dia fechado (interno)';
@@ -59,6 +60,9 @@ const CONFIG_PADRAO = [
   ['Dias para sincronizar', '7', ''],
   ['Lembrete (min antes)', '10', '0 = sem lembrete.'],
   ['Horário limite ativo', 'TRUE', 'Se desligado, tarefa feita atrasada não desconta mais nada na pontuação (horário individual e limite do turno deixam de valer pra pontuação).'],
+  ['Valor da tarefa atrasada (%)', '70', 'Quanto vale, na pontuação, uma tarefa feita depois do horário (100 = sem desconto). Só vale com "Horário limite ativo" ligado.'],
+  ['Sobra do sábado vai pro domingo', 'TRUE', 'Se ligado, tarefa de fim de semana (frequência FS) que não foi feita no sábado passa sozinha para o domingo, sem contar falta. Desligado: vira "não feita" no sábado.'],
+  ['Mãe só conclui com as filhas', 'TRUE', 'Se ligado, a tarefa mãe só conclui quando cada subtarefa for marcada. Desligado: marcar a mãe marca todas as subtarefas do dia juntas.'],
   ['Fechar dia automaticamente', 'TRUE', 'Se ligado, ao abrir o app depois da virada do dia, tudo que ficou sem nenhuma marcação no dia anterior vira "não feita" sozinho. Vale pro dia inteiro, não depende de horário (tem mais prioridade que o horário individual).'],
 ];
 
@@ -376,6 +380,7 @@ function getDados(dia, token) {
     adiadas: adiadasHoje_(c, dia),
     faxinas: c.tarefas.filter(t => t.ativa && t.folha === 'Faxina').map(t => ({ id: t.id, nome: t.nome })),
     faxinasElegiveis: faxinasElegiveis_(c, dia).map(t => t.id),
+    regras: { maeBloqueada: c.cfg.maeBloqueada },
   };
 }
 
@@ -472,7 +477,7 @@ function concluir(id, dia, opcao, minutos, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
-    bloquearSeTemSubsPalco_(c0, id);
+    if (marcarPelaMae_(c0, id, dia, TIPO.FEITO)) return;
     registrar_(id, dia, TIPO.FEITO, { opcao, minutos, quem: ehAdm_(token) ? 'ADM' : 'Funcionário', t: t0 });
     sincronizarMae_(t0, dia);
   }, dia, token);
@@ -482,6 +487,7 @@ function desfazer(id, dia, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
+    if (desfazerPelaMae_(c0, id, dia)) return;
     apagarUltimo_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && r[4] === TIPO.FEITO);
     sincronizarMae_(t0, dia);
   }, dia, token);
@@ -492,6 +498,7 @@ function desfazerNao(id, dia, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
+    if (desfazerPelaMae_(c0, id, dia)) return;
     apagarUltimo_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && (r[4] === TIPO.NAO || r[4] === TIPO.DISP));
     sincronizarMae_(t0, dia);
   }, dia, token);
@@ -523,7 +530,7 @@ function naoFiz(id, dia, motivo, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
-    bloquearSeTemSubsPalco_(c0, id);
+    if (marcarPelaMae_(c0, id, dia, TIPO.NAO)) return;
     registrar_(id, dia, TIPO.NAO, { motivo, t: t0 });
     sincronizarMae_(t0, dia);
   }, dia, token);
@@ -533,7 +540,7 @@ function dispensar(id, dia, motivo, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
-    bloquearSeTemSubsPalco_(c0, id);
+    if (marcarPelaMae_(c0, id, dia, TIPO.DISP)) return;
     registrar_(id, dia, TIPO.DISP, { motivo, t: t0 });
     sincronizarMae_(t0, dia);
   }, dia, token);
@@ -585,7 +592,13 @@ function aplicarVarias(itens, dia, token) {
       const id = item && item.id, acao = item && item.acao;
       const t = c.byId[id];
       if (!t) { ignorados.push(id); return; }
-      if (c.subs[id] && c.subs[id].some(s => s.posicao === 'Palco')) { ignorados.push(id); return; } // mãe: conclusão é derivada
+      if (c.subs[id] && c.subs[id].some(s => s.posicao === 'Palco')) { // mãe: com a regra ligada a conclusão é derivada
+        const tipoMae = { feita: TIPO.FEITO, nao: TIPO.NAO, dispensada: TIPO.DISP }[acao];
+        if (c.cfg.maeBloqueada || !tipoMae) { ignorados.push(id); return; }
+        marcarPelaMae_(c, id, dia, tipoMae);
+        contagem[acao]++;
+        return;
+      }
       if (acao === 'feita') {
         registrar_(id, dia, TIPO.FEITO, { quem });
         contagem.feita++;
@@ -625,6 +638,38 @@ function bloquearSeTemSubsPalco_(c, id) {
   if (c.subs[id] && c.subs[id].some(s => s.posicao === 'Palco')) {
     throw new Error('Esta tarefa tem subtarefas: marque cada subtarefa. A tarefa mãe conclui automaticamente quando todas forem assinaladas.');
   }
+}
+
+/**
+ * Regra "Mãe só conclui com as filhas". Se a tarefa tem subtarefas no Palco:
+ *  - regra ligada: bloqueia (marque cada subtarefa);
+ *  - regra desligada: marca de uma vez todas as subtarefas do dia que ainda estão em aberto, com a mesma
+ *    marcação (feita / não feita / dispensada) e quem='MAE' (assim o desfazer da mãe sabe quais desfazer).
+ *    A mãe conclui sozinha em seguida (resincronizarMae_).
+ * Retorna true quando tratou a tarefa como mãe (quem chamou não registra mais nada).
+ */
+function marcarPelaMae_(c, id, dia, tipo) {
+  const subs = (c.subs[id] || []).filter(s => s.posicao === 'Palco');
+  if (!subs.length) return false;
+  if (c.cfg.maeBloqueada) bloquearSeTemSubsPalco_(c, id);
+  subs.forEach(s => {
+    const e = esperado_(c, s, dia);
+    if (!e) return;
+    const r = reg_(c, s.id, dia);
+    for (let k = r.feito.length + r.nao.length + r.disp.length; k < e; k++) registrar_(s.id, dia, tipo, { quem: 'MAE', t: s });
+  });
+  resincronizarMae_(id, dia);
+  return true;
+}
+
+/** Desfaz o que marcarPelaMae_ fez: apaga as marcações das subtarefas feitas pela mãe nesse dia e reavalia a mãe. */
+function desfazerPelaMae_(c, id, dia) {
+  const subs = (c.subs[id] || []).filter(s => s.posicao === 'Palco');
+  if (!subs.length || c.cfg.maeBloqueada) return false;
+  const ids = subs.map(s => s.id);
+  apagarTodos_(ABA.REGISTROS, r => ids.indexOf(String(r[2])) >= 0 && dataStr_(r[1]) === dia && String(r[9]) === 'MAE');
+  resincronizarMae_(id, dia);
+  return true;
 }
 
 /** Depois de marcar/desmarcar uma subtarefa, reavalia se a mãe dela deve ser considerada concluída. */
@@ -1038,13 +1083,17 @@ function enviarFoto(tarefaId, tipo, base64, mime, token) {
 
 /* ---------- Configurações editáveis pelo ADM (aba Config) ---------- */
 const CONFIG_EDITAVEL = ['Limite Manhã', 'Limite Tarde', 'Limite Noite', 'Limite Noite especial', 'Dias do limite especial', 'Meta de cumprimento (%)',
-  'Tolerância padrão (min)', 'Faxinas por dia (máx)', 'Escala de folga', 'Início da rotina atual', 'Folga de referência', 'Horário limite ativo', 'Fechar dia automaticamente'];
+  'Tolerância padrão (min)', 'Faxinas por dia (máx)', 'Escala de folga', 'Início da rotina atual', 'Folga de referência', 'Horário limite ativo', 'Fechar dia automaticamente',
+  'Valor da tarefa atrasada (%)', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas'];
+const CONFIG_LIGA_DESLIGA = ['Horário limite ativo', 'Fechar dia automaticamente', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas'];
 
 function getConfigAdm(token) {
   exigirAdm_(token);
   const m = {};
   aba_(ABA.CONFIG).getDataRange().getValues().forEach(r => { m[String(r[0]).trim()] = String(valorCfg_(r[1])); });
-  return CONFIG_EDITAVEL.map(k => ({ chave: k, valor: m[k] || '' }));
+  const padrao = {};
+  CONFIG_PADRAO.forEach(r => { padrao[r[0]] = r[1]; });
+  return CONFIG_EDITAVEL.map(k => ({ chave: k, valor: m[k] !== undefined && m[k] !== '' ? m[k] : (padrao[k] || '') }));
 }
 
 function salvarConfig(valores, token) {
@@ -1068,14 +1117,17 @@ function salvarConfig(valores, token) {
     } else if (k === 'Dias do limite especial') {
       const dias = splitLista_(v);
       if (dias.length !== diasDaSemana_(v).length) throw new Error('Dias do limite especial: use Seg, Ter, Qua, Qui, Sex, Sáb, Dom separados por ;');
-    } else if (k === 'Horário limite ativo' || k === 'Fechar dia automaticamente') {
+    } else if (CONFIG_LIGA_DESLIGA.indexOf(k) >= 0) {
       v = (v === 'TRUE' || v === 'true' || v === 'on' || v === '1') ? 'TRUE' : 'FALSE';
     } else if (isNaN(Number(v)) || v === '') {
       throw new Error(k + ': digite um número.');
+    } else if (/\(%\)$/.test(k) && (Number(v) < 0 || Number(v) > 100)) {
+      throw new Error(k + ': use um número de 0 a 100.');
     }
+    const padraoLinha = CONFIG_PADRAO.find(r => r[0] === k);
     const linha = chaves.indexOf(k) + 1;
     if (linha > 0) sh.getRange(linha, 2).setNumberFormat('@').setValue(v);
-    else { const l = sh.getLastRow() + 1; sh.getRange(l, 2).setNumberFormat('@'); sh.getRange(l, 1, 1, 3).setValues([[k, v, '']]); chaves.push(k); }
+    else { const l = sh.getLastRow() + 1; sh.getRange(l, 2).setNumberFormat('@'); sh.getRange(l, 1, 1, 3).setValues([[k, v, padraoLinha ? padraoLinha[2] : '']]); chaves.push(k); }
   });
   return getConfigAdm(token);
 }
@@ -1233,10 +1285,10 @@ function calcPeriodo_(c, a, b) {
         if (c.cfg.usarLimite && x.dataCarimbo === d) {
           if (hs[i]) {
             res.comHora++;
-            if (minutos_(x.hora) <= minutos_(hs[i]) + tol) res.pontual++; else fator = FATOR_ATRASO;
+            if (minutos_(x.hora) <= minutos_(hs[i]) + tol) res.pontual++; else fator = c.cfg.fatorAtraso;
           } else {
             const prazo = limitePrazoPontuacao_(c, t, d);
-            if (minutos_(x.hora) > minutos_(prazo) + tol) fator = FATOR_ATRASO;
+            if (minutos_(x.hora) > minutos_(prazo) + tol) fator = c.cfg.fatorAtraso;
           }
         }
         f += fator;
@@ -1598,7 +1650,7 @@ function fecharDiasAnteriores_(c) {
         if (r.feito.length + r.nao.length + r.disp.length > 0) return;
         // Tarefa obrigatória de fim de semana: o que não foi feito no sábado passa sozinho para o domingo
         // (sem contar falta no sábado). Se também não for feita no domingo, aí sim vira "não feita".
-        if (String(t.freq).toUpperCase() === 'FS' && !t.mae && diaSemana_(d) === 6) {
+        if (c.cfg.sobraSabado && String(t.freq).toUpperCase() === 'FS' && !t.mae && diaSemana_(d) === 6) {
           const dom = addDias_(d, 1);
           ajustar_(t.id, d, 'MENOS', 1, 'AUTO');
           ajustar_(t.id, dom, 'MAIS', 1, 'AUTO');
@@ -1959,6 +2011,9 @@ function lerConfig_() {
     diasSync: num('Dias para sincronizar', 7), lembrete: num('Lembrete (min antes)', 10),
     usarLimite: String(m['Horário limite ativo'] === undefined ? 'TRUE' : m['Horário limite ativo']).toUpperCase() !== 'FALSE',
     fecharDiaAuto: String(m['Fechar dia automaticamente'] === undefined ? 'TRUE' : m['Fechar dia automaticamente']).toUpperCase() !== 'FALSE',
+    fatorAtraso: Math.max(0, Math.min(100, num('Valor da tarefa atrasada (%)', FATOR_ATRASO * 100))) / 100,
+    sobraSabado: String(m['Sobra do sábado vai pro domingo'] === undefined ? 'TRUE' : m['Sobra do sábado vai pro domingo']).toUpperCase() !== 'FALSE',
+    maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }
 
