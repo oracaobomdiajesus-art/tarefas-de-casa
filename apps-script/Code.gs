@@ -63,6 +63,7 @@ const CONFIG_PADRAO = [
   ['Valor da tarefa atrasada (%)', '70', 'Quanto vale, na pontuação, uma tarefa feita depois do horário (100 = sem desconto). Só vale com "Horário limite ativo" ligado.'],
   ['Sobra do sábado vai pro domingo', 'TRUE', 'Se ligado, tarefa de fim de semana (frequência FS) que não foi feita no sábado passa sozinha para o domingo, sem contar falta. Desligado: vira "não feita" no sábado.'],
   ['Mãe só conclui com as filhas', 'TRUE', 'Se ligado, a tarefa mãe só conclui quando cada subtarefa for marcada. Desligado: marcar a mãe marca todas as subtarefas do dia juntas.'],
+  ['Marcadas vão para o fim da lista', 'FALSE', 'Se ligado, tarefa marcada (feita, não feita ou dispensada) sai da lista e vai para as seções de baixo. Desligado: a linha só muda de cor e fica no lugar.'],
   ['Fechar dia automaticamente', 'TRUE', 'Se ligado, ao abrir o app depois da virada do dia, tudo que ficou sem nenhuma marcação no dia anterior vira "não feita" sozinho. Vale pro dia inteiro, não depende de horário (tem mais prioridade que o horário individual).'],
 ];
 
@@ -380,7 +381,7 @@ function getDados(dia, token) {
     adiadas: adiadasHoje_(c, dia),
     faxinas: c.tarefas.filter(t => t.ativa && t.folha === 'Faxina').map(t => ({ id: t.id, nome: t.nome })),
     faxinasElegiveis: faxinasElegiveis_(c, dia).map(t => t.id),
-    regras: { maeBloqueada: c.cfg.maeBloqueada, usarLimite: c.cfg.usarLimite },
+    regras: { maeBloqueada: c.cfg.maeBloqueada, usarLimite: c.cfg.usarLimite, marcadasParaBaixo: c.cfg.marcadasParaBaixo },
   };
 }
 
@@ -1084,8 +1085,8 @@ function enviarFoto(tarefaId, tipo, base64, mime, token) {
 /* ---------- Configurações editáveis pelo ADM (aba Config) ---------- */
 const CONFIG_EDITAVEL = ['Limite Manhã', 'Limite Tarde', 'Limite Noite', 'Limite Noite especial', 'Dias do limite especial', 'Meta de cumprimento (%)',
   'Tolerância padrão (min)', 'Faxinas por dia (máx)', 'Escala de folga', 'Início da rotina atual', 'Folga de referência', 'Horário limite ativo', 'Fechar dia automaticamente',
-  'Valor da tarefa atrasada (%)', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas'];
-const CONFIG_LIGA_DESLIGA = ['Horário limite ativo', 'Fechar dia automaticamente', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas'];
+  'Valor da tarefa atrasada (%)', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas', 'Marcadas vão para o fim da lista'];
+const CONFIG_LIGA_DESLIGA = ['Horário limite ativo', 'Fechar dia automaticamente', 'Sobra do sábado vai pro domingo', 'Mãe só conclui com as filhas', 'Marcadas vão para o fim da lista'];
 
 function getConfigAdm(token) {
   exigirAdm_(token);
@@ -2013,6 +2014,7 @@ function lerConfig_() {
     fecharDiaAuto: String(m['Fechar dia automaticamente'] === undefined ? 'TRUE' : m['Fechar dia automaticamente']).toUpperCase() !== 'FALSE',
     fatorAtraso: Math.max(0, Math.min(100, num('Valor da tarefa atrasada (%)', FATOR_ATRASO * 100))) / 100,
     sobraSabado: String(m['Sobra do sábado vai pro domingo'] === undefined ? 'TRUE' : m['Sobra do sábado vai pro domingo']).toUpperCase() !== 'FALSE',
+    marcadasParaBaixo: String(m['Marcadas vão para o fim da lista'] || 'FALSE').toUpperCase() === 'TRUE',
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }

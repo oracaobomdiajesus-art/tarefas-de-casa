@@ -101,6 +101,8 @@
   .item.ok .n { text-decoration:line-through; color:#6b7280; }
   .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
   .ck.nf.ok { background:#b91c1c; color:#fff; } .ck.di.ok { background:#ea580c; border-color:#ea580c; color:#fff; } .ck.ad.ok { background:#2563eb; color:#fff; }
+  .desf-otim.sel { background:#2563eb; border-color:#2563eb; color:#fff; }
+  .chip-acao.desfazer { background:#dbeafe; color:#1e40af; }
   .desf-otim { margin-left:6px; border:1px solid #9ca3af; background:#fff; color:#374151; border-radius:10px; padding:4px 9px; font-size:13px; font-weight:600; align-self:center; white-space:nowrap; }
   .item.nf { background:#fee2e2; border-color:transparent; }
   /* marcação instantânea: a linha muda de cor no lugar, enquanto o salvamento acontece em segundo plano */
@@ -501,13 +503,13 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h10');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h30');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
   // nenhum redesenho (relógio de 1 min, sincronização, seleção) joga elas para o fim da lista.
   S.otim = S.otim || {};
-  const marcada = t => !!S.otim[t.id];
+  const marcada = t => !marcadasParaBaixo() && !!S.otim[t.id];
   const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
   const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
   const feitas = itens.filter(t => !marcada(t) && t.feitos > 0);
@@ -562,7 +564,7 @@ function telaHoje() {
     h += secao('feitas', '✔ Feito hoje', feitas.length, feitas.map(t => {
       const info = t.feitosLista.map(f => f.hora + (f.minutos ? ' · levou ' + f.minutos + ' min' : '') + (f.opcao ? ' · ' + f.opcao : '')).join(' | ');
       return '<div class="item ok"><div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + esc(t.nome) + '</div>' +
-        '<button class="ck" onclick="desfazer(' + js(t.id) + ')" aria-label="Desfazer">✔</button></div>' +
+        (S.modoSelecao ? botaoDesfSel(t.id) : '<button class="ck" onclick="desfazerLinha(' + js(t.id) + ')" aria-label="Desfazer">✔</button>') + '</div>' +
         '<div class="tags">' + esc(info) + ' · toque no ✔ para desfazer</div></div>';
     }).join(''));
   }
@@ -578,7 +580,7 @@ function telaHoje() {
   const soNao = naoFeitas.filter(t => t.nao > 0);
   const soDisp = naoFeitas.filter(t => t.disp > 0);
   const acoesItem = t => '<div class="acoes">' +
-    '<button onclick="desfazerNao(' + js(t.id) + ')">↩ Desfazer</button>' +
+    (S.modoSelecao ? botaoDesfSel(t.id) : '<button onclick="desfazerLinha(' + js(t.id) + ')">↩ Desfazer</button>') +
     (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
   if (soNao.length) {
     h += secao('naofeitas', '✕ Não feitas', soNao.length, soNao.map(t =>
@@ -603,7 +605,7 @@ function telaHoje() {
       '</div></div>').join(''));
   }
   document.getElementById('conteudo').innerHTML = h;
-  Object.keys(S.otim).forEach(id => marcarLinha(id, S.otim[id]));
+  if (!marcadasParaBaixo()) Object.keys(S.otim).forEach(id => marcarLinha(id, S.otim[id]));
   fixarGrupos();
 }
 
@@ -655,6 +657,8 @@ function atraso(t) {
 /** Horário que vale agora: o novo horário (adiada), o próximo horário do padrão ou, sem horário, o limite do período. */
 function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAtivo() && t.esperado > t.feitos ? limitePadrao(t) : ''); }
 /** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
+/** Regra "Marcadas vão para o fim da lista" (⚙️ Regras). Desligada (padrão): a linha marcada fica no lugar. */
+function marcadasParaBaixo() { return !!(S.dados && S.dados.regras && S.dados.regras.marcadasParaBaixo); }
 function limiteAtivo() { return !(S.dados && S.dados.regras && S.dados.regras.usarLimite === false); }
 /** Tarefa sem horário: manhã e tarde vão até o limite da tarde; noite até o limite da noite. */
 function limitePadrao(t) { const l = S.dados.limites || {}; return t.folha === 'Noite' ? (l['Noite'] || '21:15') : (l['Tarde'] || '16:00'); }
@@ -900,10 +904,10 @@ function mostrarBarraSel() {
   }
   const vals = Object.values(S.selAcoes);
   const n = vals.length;
-  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0 };
+  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0, desfazer: 0 };
   vals.forEach(a => cont[a]++);
   const chip = (acao, emoji) => cont[acao] ? '<span class="chip-acao ' + acao + '">' + emoji + ' ' + cont[acao] + '</span>' : '';
-  const resumo = n ? (chip('feita', '✔') + chip('nao', '✕') + chip('dispensada', '🚫') + chip('adiar', '⏰'))
+  const resumo = n ? (chip('feita', '✔') + chip('nao', '✕') + chip('dispensada', '🚫') + chip('adiar', '⏰') + chip('desfazer', '↩'))
     : 'Toque num ícone em cada tarefa';
   el.innerHTML = '<div class="barra-sel"><button class="sec" onclick="toggleSelecao()">✕ Cancelar</button>' +
     '<span class="resumo-sel">' + resumo + '</span>' +
@@ -919,8 +923,8 @@ function escolherAcaoItem(id, acao) {
   if (S.selAcoes[id] === acao) delete S.selAcoes[id]; else S.selAcoes[id] = acao;
   telaHoje();
 }
-const ROTULO_SING = { feita: 'tarefa feita', nao: 'tarefa marcada como não feita', dispensada: 'tarefa dispensada', adiar: 'tarefa adiada' };
-const ROTULO_PLUR = { feita: 'tarefas feitas', nao: 'tarefas marcadas como não feita', dispensada: 'tarefas dispensadas', adiar: 'tarefas adiadas' };
+const ROTULO_SING = { feita: 'tarefa feita', nao: 'tarefa marcada como não feita', dispensada: 'tarefa dispensada', adiar: 'tarefa adiada', desfazer: 'tarefa desfeita' };
+const ROTULO_PLUR = { feita: 'tarefas feitas', nao: 'tarefas marcadas como não feita', dispensada: 'tarefas dispensadas', adiar: 'tarefas adiadas', desfazer: 'tarefas desfeitas' };
 /** Junta frases com vírgula e "e" antes da última: "1 tarefa feita, 2 tarefas adiadas e 1 dispensada". */
 function juntarFrases(partes) {
   if (partes.length <= 1) return partes.join('');
@@ -928,9 +932,13 @@ function juntarFrases(partes) {
 }
 /** Salvar da seleção: marca as linhas na hora (sem tela de "Salvando" e sem mover nada) e grava em segundo plano. */
 function salvarSelecao() {
-  const itens = Object.keys(S.selAcoes).map(id => ({ id, acao: S.selAcoes[id] }));
-  if (!itens.length) return;
-  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0 };
+  const todos = Object.keys(S.selAcoes).map(id => ({ id, acao: S.selAcoes[id] }));
+  if (!todos.length) return;
+  const cont = { feita: 0, nao: 0, dispensada: 0, adiar: 0, desfazer: 0 };
+  // desfazer primeiro (cada um vira uma chamada própria, na fila); o resto vai junto em aplicarVarias
+  const desfazeres = todos.filter(x => x.acao === 'desfazer').map(x => desfazerLocal(x.id)).filter(Boolean);
+  cont.desfazer = desfazeres.length;
+  const itens = todos.filter(x => x.acao !== 'desfazer');
   itens.forEach(x => {
     cont[x.acao]++;
     const t = item(x.id); if (!t) return;
@@ -942,10 +950,11 @@ function salvarSelecao() {
   });
   versaoAcoes++;
   S.selAcoes = {}; S.modoSelecao = false; telaHoje();
-  const partes = ['feita', 'nao', 'dispensada', 'adiar'].filter(a => cont[a])
+  const partes = ['feita', 'nao', 'dispensada', 'adiar', 'desfazer'].filter(a => cont[a])
     .map(a => cont[a] + ' ' + (cont[a] === 1 ? ROTULO_SING[a] : ROTULO_PLUR[a]));
   if (partes.length) toast(juntarFrases(partes));
-  salvarFundo('aplicarVarias', [itens, S.dados.dia, S.token], r => {
+  desfazeres.forEach(ch => salvarFundo(ch[0], ch[1]));
+  if (itens.length) salvarFundo('aplicarVarias', [itens, S.dados.dia, S.token], r => {
     if (r && r.ignorados && r.ignorados.length) {
       const nomes = r.ignorados.map(id => { const t = item(id); return t ? t.nome : id; }).join(', ');
       toast('⚠️ Não deu para aplicar em: ' + nomes);
@@ -980,14 +989,24 @@ function marcarLinha(id, acao) {
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
     const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>' +
-      '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>';
+      (S.modoSelecao ? botaoDesfSel(id) : '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>');
   });
   (S.otim = S.otim || {})[id] = acao;
 }
-/** Desfaz uma marcação feita agora (linha colorida): a linha volta ao normal na hora e o servidor apaga o registro por trás. */
-function desfazerLinha(id) {
-  const acao = S.otim && S.otim[id], t = item(id), dia = S.dados.dia;
-  if (!acao || !t) return;
+/** Botão "↩ Desfazer" do modo Selecionar várias: só escolhe (ou tira) a tarefa da lista de desfazer. */
+function botaoDesfSel(id) {
+  return '<button class="desf-otim' + (S.selAcoes[id] === 'desfazer' ? ' sel' : '') + '" onclick="escolherAcaoItem(' + js(id) + ',\'desfazer\')" aria-label="Desfazer">↩ Desfazer</button>';
+}
+/**
+ * Desfaz a marcação de uma tarefa só nos dados locais (linha marcada agora ou item das seções Feito hoje /
+ * Não feitas / Dispensadas) e devolve a chamada que o servidor precisa receber, ou null se não há o que desfazer.
+ */
+function desfazerLocal(id) {
+  const t = item(id), dia = S.dados.dia;
+  if (!t) return null;
+  S.otim = S.otim || {};
+  const acao = S.otim[id] || (t.feitos > 0 ? 'feita' : t.nao > 0 ? 'nao' : t.disp > 0 ? 'disp' : '');
+  if (!acao) return null;
   const desf = (x, a) => {
     if (a === 'feita') { x.feitos = Math.max(0, x.feitos - 1); (x.feitosLista || []).pop(); }
     else if (a === 'nao') { x.nao = Math.max(0, x.nao - 1); (x.motivos || []).pop(); }
@@ -997,15 +1016,22 @@ function desfazerLinha(id) {
     S.otimMae[id].forEach(fid => { const f = item(fid); if (f) desf(f, S.otim[fid]); delete S.otim[fid]; });
     delete S.otimMae[id];
     desf(t, 'feita');
-  } else if (acao === 'feita') { t.feitos = Math.max(0, t.feitos - 1); (t.feitosLista || []).pop(); }
-  else if (acao === 'nao') { t.nao = Math.max(0, t.nao - 1); (t.motivos || []).pop(); }
-  else if (acao === 'disp') { t.disp = Math.max(0, t.disp - 1); (t.motivos || []).pop(); }
+  } else if (t.temSubsPalco && !maeTravada(t)) {
+    S.dados.itens.filter(x => x.mae === id).forEach(f => desf(f, f.feitos > 0 ? 'feita' : f.nao > 0 ? 'nao' : 'disp'));
+    desf(t, 'feita');
+  } else desf(t, acao);
   delete S.otim[id];
+  const fn = acao === 'feita' ? 'desfazer' : acao === 'adiar' ? 'desfazerAdiar' : 'desfazerNao';
+  return [fn, [id, dia, S.token]];
+}
+/** Desfaz uma marcação: a tarefa volta ao normal na hora e o servidor apaga o registro por trás. */
+function desfazerLinha(id) {
+  const chamada = desfazerLocal(id);
+  if (!chamada) return;
   versaoAcoes++;
   telaHoje();
   toast('↩ Desfeito');
-  const fn = acao === 'feita' ? 'desfazer' : acao === 'adiar' ? 'desfazerAdiar' : 'desfazerNao';
-  salvarFundo(fn, [id, dia, S.token]);
+  salvarFundo(chamada[0], chamada[1]);
 }
 /** Regra "Mãe só conclui com as filhas": ligada (padrão) = mãe com subtarefas não marca direto. */
 function maeTravada(t) { return !!(t && t.temSubsPalco && !(S.dados && S.dados.regras && S.dados.regras.maeBloqueada === false)); }
@@ -1025,7 +1051,7 @@ function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
   versaoAcoes++;
   if (t.temSubsPalco) { S.otim = S.otim || {}; marcarFilhasLocal(t, acao); S.otim[id] = acao; telaHoje(); toast(aviso); salvarFundo(fn, args); return; }
   aplicarLocal(t, acao, extra || {});
-  if (feitaTotal(t)) { marcarLinha(id, acao); atualizarKpis(); } else telaHoje();
+  if (feitaTotal(t) && !marcadasParaBaixo()) { marcarLinha(id, acao); atualizarKpis(); } else { if (feitaTotal(t)) S.otim[id] = acao; telaHoje(); }
   toast(aviso);
   salvarFundo(fn, args);
 }
@@ -1427,6 +1453,8 @@ const REGRAS = [
     txt: 'Ligada: obrigatória de fim de semana que não foi feita no sábado passa para o domingo, sem contar falta. Desligada: vira "não feita" no sábado.' },
   { titulo: '👩‍👧 Tarefa mãe só conclui com as filhas', chave: 'Mãe só conclui com as filhas',
     txt: 'Ligada: é preciso marcar cada subtarefa e a mãe conclui sozinha. Desligada: marcar a mãe marca todas as subtarefas do dia juntas.' },
+  { titulo: '⬇️ Marcadas vão para o fim da lista', chave: 'Marcadas vão para o fim da lista',
+    txt: 'Ligada: ao marcar feita, não feita ou dispensada, a tarefa sai da lista e vai para as seções lá embaixo. Desligada: a linha só muda de cor e fica no lugar.' },
   { titulo: '🪣 Faxinas por dia', campos: ['Faxinas por dia (máx)'],
     txt: 'Quantas faxinas o app encaixa sozinho em cada dia de folga. Você ainda pode escolher mais pelo 🔄.' },
 ];
