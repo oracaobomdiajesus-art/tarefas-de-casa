@@ -88,6 +88,8 @@
   .item.ok { background:#dcfce7; border-color:transparent; }
   .item.ok .n { text-decoration:line-through; color:#6b7280; }
   .item.ok .ck, .ck.ok { background:#16a34a; color:#fff; }
+  .ck.nf.ok { background:#b91c1c; color:#fff; } .ck.di.ok { background:#92400e; color:#fff; } .ck.ad.ok { background:#2563eb; color:#fff; }
+  .desf-otim { margin-left:6px; border:1px solid #9ca3af; background:#fff; color:#374151; border-radius:10px; padding:4px 9px; font-size:13px; font-weight:600; align-self:center; white-space:nowrap; }
   .item.nf { background:#fee2e2; border-color:transparent; }
   /* marcação instantânea: a linha muda de cor no lugar, enquanto o salvamento acontece em segundo plano */
   .cartao.otim { background:#dcfce7; border-color:#86efac; }
@@ -486,7 +488,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v17h30');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v17h40');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -960,9 +962,24 @@ function marcarLinha(id, acao) {
   const sel = '[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]';
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
-    const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>';
+    const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>' +
+      '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>';
   });
   (S.otim = S.otim || {})[id] = acao;
+}
+/** Desfaz uma marcação feita agora (linha colorida): a linha volta ao normal na hora e o servidor apaga o registro por trás. */
+function desfazerLinha(id) {
+  const acao = S.otim && S.otim[id], t = item(id), dia = S.dados.dia;
+  if (!acao || !t) return;
+  if (acao === 'feita') { t.feitos = Math.max(0, t.feitos - 1); (t.feitosLista || []).pop(); }
+  else if (acao === 'nao') { t.nao = Math.max(0, t.nao - 1); (t.motivos || []).pop(); }
+  else if (acao === 'disp') { t.disp = Math.max(0, t.disp - 1); (t.motivos || []).pop(); }
+  delete S.otim[id];
+  versaoAcoes++;
+  telaHoje();
+  toast('↩ Desfeito');
+  const fn = acao === 'feita' ? 'desfazer' : acao === 'adiar' ? 'desfazerAdiar' : 'desfazerNao';
+  salvarFundo(fn, [id, dia, S.token]);
 }
 function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
   const t = S.dados && S.dados.dia === dia ? item(id) : null;
