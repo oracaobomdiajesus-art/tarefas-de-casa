@@ -523,7 +523,7 @@ function telaHoje() {
   if (encerradas.length) {
     h += secao('encerradas', '🔒 Passaram do prazo', encerradas.length,
       '<p class="tags">Passou do horário limite, mas ainda pode ser concluída — fica marcada com atraso (conta menos na pontuação).</p>' +
-      encerradas.map(t => '<div class="item encerrada"><div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + esc(t.nome) + '</div>' +
+      encerradas.map(t => '<div class="item encerrada cartao" data-id="' + esc(t.id) + '"><div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + esc(t.nome) + '</div>' +
         '<span class="pilula h-sem">🔒 ' + limitePadrao(t) + '</span></div>' + botoesRapidos(t) + '</div>').join(''));
   }
   // Separado em duas seções (antes vinha tudo junto em "Não feitas / dispensadas"): dispensar é a
@@ -944,21 +944,17 @@ function fimSalvar(ok) {
   if (salvando > 0) return;
   seloSync(ok ? '✓ Salvo' : '⚠️ Conferindo…');
   setTimeout(() => { if (!salvando) seloSync(''); }, 1600);
-  clearTimeout(timerSync); timerSync = setTimeout(sincronizar, ok ? 4000 : 300); // com erro, recarrega o estado real já
+  clearTimeout(timerSync); timerSync = setTimeout(() => sincronizar(!ok), ok ? 4000 : 300); // com erro, recarrega o estado real já
 }
 /** Busca o dia de novo em silêncio. Só redesenha a lista se algo mudou por fora (ex.: tarefa mãe concluída). */
-function sincronizar() {
+function sincronizar(redesenhar) {
   if (salvando > 0 || S.aba !== 'hoje' || !S.dados) return;
   const v = versaoAcoes, dia = S.dados.dia;
   google.script.run.withSuccessHandler(r => {
     if (salvando > 0 || v !== versaoAcoes || S.aba !== 'hoje' || !r || !S.dados || r.dia !== S.dados.dia) return;
     if (!document.getElementById('modal').classList.contains('oculto') || S.modoSelecao) return; // não atrapalha quem está no meio de algo
     const antigo = S.dados; S.dados = r;
-    const mudou = r.itens.length !== antigo.itens.length || r.itens.some(n => {
-      const o = antigo.itens.find(x => x.id === n.id);
-      return !o || (feitaTotal(n) !== feitaTotal(o) && !(S.otim && S.otim.has(n.id)));
-    });
-    if (mudou) telaHoje(); else atualizarKpis();
+    if (redesenhar) telaHoje(); else atualizarKpis(); // só redesenha se um salvamento falhou; senão a lista não se mexe
   }).withFailureHandler(() => {}).getDados(dia, S.token);
 }
 function trocarOpcao(id) {
