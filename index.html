@@ -503,7 +503,7 @@ function atualizarKpis() {
 function telaHoje() {
   const d = S.dados;
   cabecalho(esc(porExtenso(d.dia)) + (d.folga ? '<span class="selo fo">🏖️ Folga</span>' : '<span class="selo tr">💼 Trabalho</span>'),
-    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h30');
+    d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : '') + ' · v18h35');
 
   const itens = d.itens;
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
@@ -895,7 +895,10 @@ function clicarFeito(id) {
 /** Barra fixa no rodapé (como a do cronômetro) enquanto o modo de seleção estiver ativo na tela Hoje. */
 function mostrarBarraSel() {
   const el = document.getElementById('barraSel');
-  const ativo = S.aba === 'hoje';
+  // "Selecionar várias" só aparece com a regra "Marcadas vão para o fim da lista" ligada (com ela desligada
+  // cada toque já marca na hora, no lugar, então a seleção não acrescenta nada).
+  if (!marcadasParaBaixo() && S.modoSelecao) { S.modoSelecao = false; S.selAcoes = {}; }
+  const ativo = S.aba === 'hoje' && marcadasParaBaixo();
   document.body.classList.toggle('com-selecao', ativo);
   if (!ativo) { el.innerHTML = ''; return; }
   if (!S.modoSelecao) {
