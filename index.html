@@ -363,6 +363,17 @@ function api(fn, ...args) {
   });
 }
 
+/* Cópia do dia guardada no aparelho, para a tela Hoje abrir na hora (o servidor do Google leva alguns segundos). */
+function hojeLocal() { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function lerCache(d) {
+  try {
+    const c = JSON.parse(localStorage.getItem('cacheHoje') || 'null');
+    if (!c || c.tok !== (S.token || '') || !c.r) return null;
+    return c.r.dia === (d || hojeLocal()) ? c.r : null;
+  } catch (e) { return null; }
+}
+function gravarCache(r) { try { if (r && r.dia) localStorage.setItem('cacheHoje', JSON.stringify({ tok: S.token || '', r })); } catch (e) {} }
+
 /* ---------------- navegação ---------------- */
 /** Pinta o cabeçalho: manhã até 12:00, tarde até 18:00, noite depois. */
 function corPeriodo() {
@@ -413,7 +424,22 @@ function cabecalho(titulo, sub) {
 
 function carregar() {
   const d = S.dia;
-  if (S.aba === 'hoje') return api('getDados', d, S.token).then(r => { S.dados = r; S.dia = r.dia; S.hoje = r.hoje; telaHoje(); });
+  if (S.aba === 'hoje') {
+    S.otim = {};
+    const c = lerCache(d);
+    if (!c) return api('getDados', d, S.token).then(r => { S.dados = r; S.dia = r.dia; S.hoje = r.hoje; gravarCache(r); telaHoje(); });
+    // Abre na hora com a última cópia salva no aparelho e atualiza em silêncio, sem tela de "Carregando".
+    S.dados = c; S.dia = c.dia; S.hoje = c.hoje; telaHoje();
+    const v = versaoAcoes;
+    seloSync('⟳ Atualizando…');
+    return new Promise(ok => google.script.run.withSuccessHandler(r => {
+      seloSync('');
+      if (r) gravarCache(r);
+      if (r && S.aba === 'hoje' && S.dia === r.dia && v === versaoAcoes && !salvando && !S.modoSelecao &&
+          document.getElementById('modal').classList.contains('oculto')) { S.dados = r; S.hoje = r.hoje; telaHoje(); }
+      ok();
+    }).withFailureHandler(() => { seloSync(''); ok(); }).getDados(d, S.token));
+  }
   if (S.aba === 'agenda') return api('getAgenda', S.ag, d, S.token).then(telaAgenda);
   if (S.aba === 'conf') return api('getConferencia', d, S.token).then(telaConf);
   if (S.aba === 'des') return S.token ? api('getDesempenho', S.des, d, S.token).then(telaDes) : api('getDesempenhoFunc', S.des, d).then(telaDesFunc);
@@ -462,11 +488,15 @@ function telaHoje() {
     d.semana.numero + 'ª semana · ' + br(d.semana.ini) + ' → ' + br(d.semana.fim) + (d.clima ? ' · ' + d.clima.icone + ' ' + d.clima.tmax + '°C · ' + d.clima.chuva + '% chuva' : ''));
 
   const itens = d.itens;
-  const pend = itens.filter(t => !feitaTotal(t) && !encerrada(t)); // adiadas continuam aqui, no novo horário
-  const encerradas = itens.filter(t => !feitaTotal(t) && encerrada(t));
-  const feitas = itens.filter(t => t.feitos > 0);
-  const naoFeitas = itens.filter(t => t.nao + t.disp > 0);
-  S.otim = new Set(); // linhas marcadas na hora (ver acaoRapida); a tela foi redesenhada, então zera
+  // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
+  // nenhum redesenho (relógio de 1 min, sincronização, seleção) joga elas para o fim da lista.
+  S.otim = S.otim || {};
+  const marcada = t => !!S.otim[t.id];
+  const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
+  const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
+  const feitas = itens.filter(t => !marcada(t) && t.feitos > 0);
+  const naoFeitas = itens.filter(t => !marcada(t) && t.nao + t.disp > 0);
+  const nPend = pend.filter(t => !marcada(t)).length;
   let h = kpisHtml();
 
   const palcoDe = {};
@@ -502,8 +532,8 @@ function telaHoje() {
       ' <button class="mini" onclick="escolherFaxinas()" aria-label="Escolher faxinas do dia">🔄</button></div>';
   }
 
-  h += destaque(pend);
-  h += '<h3 id="hPend">A fazer (' + pend.length + ')</h3>';
+  h += destaque(pend.filter(t => !marcada(t)));
+  h += '<h3 id="hPend">A fazer (' + nPend + ')</h3>';
   if (!pend.length) h += '<p class="vazio">Todas as tarefas concluídas 🙌</p>';
   Object.keys(grupos).sort((a, b) => (ORDEM_FOLHAS.indexOf(a) + 9) % 9 - (ORDEM_FOLHAS.indexOf(b) + 9) % 9).forEach(g => {
     if (Object.keys(grupos).length > 1) h += '<div class="grupo g-' + ({ 'Manhã': 'manha', 'Tarde': 'tarde', 'Noite': 'noite', 'Faxina': 'faxina' }[g] || 'outras') +
@@ -557,6 +587,7 @@ function telaHoje() {
       '</div></div>').join(''));
   }
   document.getElementById('conteudo').innerHTML = h;
+  Object.keys(S.otim).forEach(id => marcarLinha(id, S.otim[id]));
   fixarGrupos();
 }
 
@@ -587,7 +618,9 @@ function secao(id, titulo, n, conteudo) {
 }
 
 function ordenar(a, b) {
-  const ha = horaAtual(a) || '99:99', hb = horaAtual(b) || '99:99';
+  // marcada agora não tem mais "próximo horário": usa o horário que tinha, para não descer na lista
+  const hr = t => horaAtual(t) || t.horarios[Math.max(0, t.feitos - 1)] || limitePadrao(t) || '99:99';
+  const ha = hr(a), hb = hr(b);
   return ha.localeCompare(hb) || (b.prioridade - a.prioridade) || a.nome.localeCompare(b.nome);
 }
 
@@ -916,7 +949,7 @@ function marcarLinha(id, acao) {
     el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
     const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>';
   });
-  (S.otim = S.otim || new Set()).add(id);
+  (S.otim = S.otim || {})[id] = acao;
 }
 function acaoRapida(fn, id, dia, acao, args, extra, aviso) {
   const t = S.dados && S.dados.dia === dia ? item(id) : null;
@@ -953,8 +986,8 @@ function sincronizar(redesenhar) {
   google.script.run.withSuccessHandler(r => {
     if (salvando > 0 || v !== versaoAcoes || S.aba !== 'hoje' || !r || !S.dados || r.dia !== S.dados.dia) return;
     if (!document.getElementById('modal').classList.contains('oculto') || S.modoSelecao) return; // não atrapalha quem está no meio de algo
-    const antigo = S.dados; S.dados = r;
-    if (redesenhar) telaHoje(); else atualizarKpis(); // só redesenha se um salvamento falhou; senão a lista não se mexe
+    S.dados = r; gravarCache(r);
+    if (redesenhar) { S.otim = {}; telaHoje(); } else atualizarKpis(); // só redesenha se um salvamento falhou; senão a lista não se mexe
   }).withFailureHandler(() => {}).getDados(dia, S.token);
 }
 function trocarOpcao(id) {
