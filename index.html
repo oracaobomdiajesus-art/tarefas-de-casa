@@ -328,7 +328,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 13h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 14h00'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -1847,12 +1847,12 @@ function tornarFilha(id, maeId) {
   if (t.mae === m.id) return toast('Já é subtarefa de ' + m.nome);
   if (t.nSubs) return toast('"' + t.nome + '" tem subtarefas, não pode virar filha.');
   confirmar('⬆ Virar subtarefa', '"' + t.nome + '" vai virar subtarefa de "' + m.nome + '". Dá para desfazer no ⋯ da tarefa.', 'Confirmar', () =>
-    api('definirMae', id, m.id, S.dados.dia, S.token).then(r => { S.dados = r; gravarCache(r); telaHoje(); toast('⬆ Agora é subtarefa de ' + m.nome); }));
+    api('definirMae', id, m.id, S.dados.dia, S.token).then(r => { S.dados = r; S.prog = null; gravarCache(r); telaHoje(); toast('⬆ Agora é subtarefa de ' + m.nome); }));
 }
 function soltarDaMae(id) {
   const t = item(id); if (!t) return;
   confirmar('⬆ Tirar da tarefa mãe', '"' + t.nome + '" deixa de ser subtarefa de "' + t.maeNome + '" e volta a ser tarefa própria.', 'Confirmar', () =>
-    api('definirMae', id, '', S.dados.dia, S.token).then(r => { S.dados = r; gravarCache(r); telaHoje(); toast('Agora é tarefa própria'); }));
+    api('definirMae', id, '', S.dados.dia, S.token).then(r => { S.dados = r; S.prog = null; gravarCache(r); telaHoje(); toast('Agora é tarefa própria'); }));
 }
 
 /* ---------------- versão nova do site: o aparelho se atualiza sozinho ---------------- */
