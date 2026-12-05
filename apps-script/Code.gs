@@ -665,7 +665,8 @@ function bloquearSeTemSubsPalco_(c, id) {
 function marcarPelaMae_(c, id, dia, tipo) {
   const subs = (c.subs[id] || []).filter(s => s.posicao === 'Palco');
   if (!subs.length) return false;
-  if (c.cfg.maeBloqueada) bloquearSeTemSubsPalco_(c, id);
+  // Com a regra ligada a mãe não conclui direto, mas pode ser DISPENSADA: aí as filhas em aberto vão junto.
+  if (c.cfg.maeBloqueada && tipo !== TIPO.DISP) bloquearSeTemSubsPalco_(c, id);
   subs.forEach(s => {
     const e = esperado_(c, s, dia);
     if (!e) return;
@@ -679,8 +680,10 @@ function marcarPelaMae_(c, id, dia, tipo) {
 /** Desfaz o que marcarPelaMae_ fez: apaga as marcações das subtarefas feitas pela mãe nesse dia e reavalia a mãe. */
 function desfazerPelaMae_(c, id, dia) {
   const subs = (c.subs[id] || []).filter(s => s.posicao === 'Palco');
-  if (!subs.length || c.cfg.maeBloqueada) return false;
+  if (!subs.length) return false;
   const ids = subs.map(s => s.id);
+  // Regra ligada: só desfaz pela mãe se ela tiver sido dispensada (filhas marcadas com Quem = MAE nesse dia).
+  if (c.cfg.maeBloqueada && !c.regs.some(r => ids.indexOf(r.id) >= 0 && r.data === dia && r.quem === 'MAE')) return false;
   apagarTodos_(ABA.REGISTROS, r => ids.indexOf(String(r[2])) >= 0 && dataStr_(r[1]) === dia && String(r[9]) === 'MAE');
   resincronizarMae_(id, dia);
   return true;
