@@ -1596,7 +1596,8 @@ function surDemanda_(t) {
 /** Tarefa encaixada pelo app (sem dia fixo). */
 function flex_(t) {
   if (t.mae && !t.freq) return false;
-  return t.folha === 'Faxina' || t.freq === 'M' || t.clima || (t.freq === 'S' && !t.dias);
+  if (t.freq === 'S' && t.dias) return false; // dia fixo da semana (inclusive faxina, ex.: Lavar cozinha no domingo)
+  return t.folha === 'Faxina' || t.freq === 'M' || t.clima || t.freq === 'S';
 }
 
 function agendadaBase_(t, dia, ref) {
