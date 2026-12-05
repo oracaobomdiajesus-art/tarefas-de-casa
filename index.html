@@ -343,7 +343,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 19h05'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 19h25'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -545,7 +545,12 @@ function telaHoje() {
   S.otim = S.otim || {};
   // Regra "Marcadas vão para o fim da lista" desligada: toda tarefa já marcada no dia fica no lugar dela, só com o
   // sinal (inclusive depois de reabrir o app); ligada: sai da lista e vai para Feito hoje / Não feitas / Dispensadas.
-  const marcada = t => !marcadasParaBaixo() && !(dispFim() && (famDisp(t) || (t.mae && famDisp(item(t.mae))))) && (!!S.otim[t.id] || ficaNoLugar(t));
+  // Mexeu agora (S.recentes, a família inteira junto): fica no lugar até o app ficar 1 minuto parado — só depois
+  // desce para o fim do turno ou vai para Dispensadas.
+  const fam = t => t.mae || t.id;
+  const rec = t => !!S.recentes && itens.some(x => S.recentes[x.id] && fam(x) === fam(t));
+  const sai = t => dispFim() && (soDispensada(t) || famDisp(t) || (t.mae && famDisp(item(t.mae))));
+  const marcada = t => !marcadasParaBaixo() && (feitaTotal(t) || !!S.otim[t.id]) && (rec(t) || (!sai(t) && (!!S.otim[t.id] || ficaNoLugar(t))));
   const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
   const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
   const feitas = itens.filter(t => !marcada(t) && t.feitos > 0 && !(dispFim() && famDisp(t)));
@@ -598,7 +603,7 @@ function telaHoje() {
       ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxinas e extras do dia' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
     // Regra "Marcadas descem no turno com o app parado": marcadas vão para o fim do turno, menos as marcadas agora
     // (S.recentes), que ficam no lugar até o app ficar 1 minuto sem ninguém mexer.
-    const desce = t => descerParado() && (feitaTotal(t) || !!S.otim[t.id]) && !(S.recentes && S.recentes[t.id]);
+    const desce = t => descerParado() && (feitaTotal(t) || !!S.otim[t.id]) && !rec(t);
     grupos[g].sort(ordenar);
     grupos[g].filter(t => !desce(t)).concat(grupos[g].filter(desce)).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
   });
@@ -622,7 +627,7 @@ function telaHoje() {
   // ainda assim dá pra desfazer e voltar pro painel normal, ou (ADM) ir direto editar a tarefa.
   const soNao = naoFeitas.filter(t => t.nao > 0);
   // Família dispensada vai inteira para Dispensadas: a mãe aparece com as subtarefas listadas embaixo dela.
-  const maesDisp = dispFim() ? itens.filter(t => !encerrada(t) && famDisp(t)) : [];
+  const maesDisp = dispFim() ? itens.filter(t => !encerrada(t) && !marcada(t) && famDisp(t)) : [];
   const soDisp = maesDisp.concat(naoFeitas.filter(t => t.disp > 0 && !maesDisp.some(m => m.id === t.mae)));
   const acoesItem = t => '<div class="acoes">' +
     (S.modoSelecao ? botaoDesfSel(t.id) : '<button onclick="desfazerLinha(' + js(t.id) + ')">↩ Desfazer</button>') +
