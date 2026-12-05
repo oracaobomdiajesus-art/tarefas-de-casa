@@ -351,11 +351,19 @@ function login(senha) {
   if (hash_(String(senha)) !== salva) throw new Error('Senha incorreta.');
   const token = Utilities.getUuid();
   CacheService.getScriptCache().put('adm_' + token, '1', 21600);
+  // Login do ADM vale 30 dias no aparelho (antes caía sozinho depois de 6 horas e as estrelas paravam de responder).
+  PropertiesService.getScriptProperties().setProperty('adm_' + token, String(Date.now() + 30 * 864e5));
   return token;
 }
 
 function ehAdm_(token) {
-  return !!token && CacheService.getScriptCache().get('adm_' + token) === '1';
+  if (!token) return false;
+  if (CacheService.getScriptCache().get('adm_' + token) === '1') return true;
+  const props = PropertiesService.getScriptProperties();
+  const ate = Number(props.getProperty('adm_' + token)) || 0;
+  if (ate > Date.now()) { CacheService.getScriptCache().put('adm_' + token, '1', 21600); return true; }
+  if (ate) props.deleteProperty('adm_' + token);
+  return false;
 }
 
 function exigirAdm_(token) {
