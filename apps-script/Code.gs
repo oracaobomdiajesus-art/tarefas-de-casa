@@ -34,6 +34,7 @@ const TIPOS = ['Faxina casa', 'Limpeza casa', 'Finalização casa', 'Pessoal fol
 const FATOR_ATRASO = 0.7;
 /** Chave interna (não aparece em Configurações) onde fica guardado até que dia já foi fechado automaticamente. */
 const CHAVE_ULTIMO_FECHADO = 'Último dia fechado (interno)';
+const CHAVE_SOBRA_SAB = 'Último sábado passado pro domingo (interno)';
 const CAB = {
   Registros: ['Carimbo', 'Data', 'ID', 'Tarefa', 'Tipo', 'Opção', 'Minutos', 'Motivo', 'Até', 'Quem'],
   Ajustes: ['Carimbo', 'Data', 'ID', 'Tarefa', 'Tipo', 'Valor', 'Origem'],
@@ -61,7 +62,7 @@ const CONFIG_PADRAO = [
   ['Lembrete (min antes)', '10', '0 = sem lembrete.'],
   ['Horário limite ativo', 'TRUE', 'Se desligado, tarefa feita atrasada não desconta mais nada na pontuação (horário individual e limite do turno deixam de valer pra pontuação).'],
   ['Valor da tarefa atrasada (%)', '70', 'Quanto vale, na pontuação, uma tarefa feita depois do horário (100 = sem desconto). Só vale com "Horário limite ativo" ligado.'],
-  ['Sobra do sábado vai pro domingo', 'TRUE', 'Se ligado, tarefa de fim de semana (frequência FS) que não foi feita no sábado passa sozinha para o domingo, sem contar falta. Desligado: vira "não feita" no sábado.'],
+  ['Sobra do sábado vai pro domingo', 'TRUE', 'Se ligado, tarefa semanal de sábado (frequência FS, ou S só com Sáb) que não terminou no sábado passa sozinha para o domingo do jeito que está (filhas já marcadas vêm junto), sem contar falta. Tarefas diárias não mudam.'],
   ['Mãe só conclui com as filhas', 'TRUE', 'Se ligado, a tarefa mãe só conclui quando cada subtarefa for marcada. Desligado: marcar a mãe marca todas as subtarefas do dia juntas.'],
   ['Marcadas vão para o fim da lista', 'FALSE', 'Se ligado, tarefa marcada (feita, não feita ou dispensada) sai da lista e vai para as seções de baixo. Desligado: a linha só muda de cor e fica no lugar.'],
   ['Marcadas descem no turno com o app parado', 'TRUE', 'Se ligado, depois de 1 minuto sem ninguém mexer no app, as tarefas marcadas descem para o fim do turno delas (Manhã, Tarde, Noite). Enquanto alguém está mexendo, nada sai do lugar.'],
@@ -365,6 +366,7 @@ function exigirAdm_(token) {
 function getDados(dia, token) {
   let c = ctx_();
   if (planejar_(c)) c = ctx_();
+  if (passarSobraSabado_(c)) c = ctx_();
   if (fecharDiasAnteriores_(c)) c = ctx_();
   dia = dia || c.hoje;
   const sem = { ini: inicioSemana_(dia) };
@@ -1840,6 +1842,59 @@ function fecharDiasAnteriores_(c) {
     gravarMarca(ontem);
     Object.keys(maesTocadas).forEach(maeId => maesTocadas[maeId].forEach(d => resincronizarMae_(maeId, d)));
     return mudou;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Sobra do sábado → domingo (regra "Sobra do sábado vai pro domingo", independente de "Fechar dia
+ * automaticamente"). No domingo, ao abrir o app, toda tarefa semanal de sábado (frequência FS, ou S só
+ * com "Sáb") que não terminou ontem passa para hoje DO JEITO QUE ESTÁ: a mãe muda de dia e as filhas que
+ * já tinham sido marcadas no sábado (e a escolha do dia) vêm junto, marcadas. Tarefas diárias não mudam.
+ * Roda uma vez por fim de semana (marca na Config).
+ */
+function passarSobraSabado_(c) {
+  if (!c.cfg.sobraSabado || diaSemana_(c.hoje) !== 0) return false;
+  const sab = addDias_(c.hoje, -1), dom = c.hoje;
+  if (c.cfg.inicioRotina && sab < c.cfg.inicioRotina) return false;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return false;
+  try {
+    const shc = aba_(ABA.CONFIG);
+    const vals = shc.getDataRange().getValues();
+    let linha = -1, ultimo = '';
+    vals.forEach((r, i) => { if (String(r[0]).trim() === CHAVE_SOBRA_SAB) { linha = i + 1; ultimo = valorCfg_(r[1]); } });
+    if (String(ultimo) === sab) return false;
+    const marcar = () => { if (linha > 0) shc.getRange(linha, 2).setValue("'" + sab); else shc.appendRow([CHAVE_SOBRA_SAB, "'" + sab, 'Controle interno — não editar. Usado pela regra "Sobra do sábado vai pro domingo".']); };
+    const semanalSab = t => { const f = String(t.freq).toUpperCase(); const ds = diasDaSemana_(t.dias); return f === 'FS' || (f === 'S' && ds.length === 1 && ds[0] === 6); };
+    const passar = c.tarefas.filter(t => {
+      if (t.mae || !visivel_(c, t) || !semanalSab(t)) return false;
+      const e = esperado_(c, t, sab);
+      if (!e) return false;
+      const r = reg_(c, t.id, sab);
+      return r.feito.length + r.nao.length + r.disp.length < e;
+    });
+    if (!passar.length) { marcar(); return false; }
+    // Família inteira: a mãe + as filhas que acompanham a mãe (sem frequência própria).
+    const ids = [];
+    passar.forEach(t => { ids.push(t.id); c.tarefas.forEach(f => { if (f.mae === t.id && !f.freq) ids.push(f.id); }); });
+    // Marcações de sábado da família (filhas feitas, escolha do dia...) passam para domingo.
+    const sh = aba_(ABA.REGISTROS);
+    const n = sh.getLastRow();
+    if (n >= 2) {
+      const v = sh.getRange(2, 1, n - 1, 9).getValues();
+      v.forEach((r, i) => {
+        if (ids.indexOf(String(r[2])) >= 0 && dataStr_(r[1]) === sab && String(r[4]) !== TIPO.ADIADO) sh.getRange(i + 2, 2).setValue(dom);
+      });
+    }
+    passar.forEach(t => {
+      ajustar_(t.id, sab, 'MENOS', 1, 'AUTO');
+      ajustar_(t.id, dom, 'MAIS', 1, 'AUTO');
+      registrar_(t.id, sab, TIPO.ADIADO, { ate: dom, quem: 'AUTO', t });
+    });
+    marcar();
+    return true;
   } finally {
     lock.releaseLock();
   }
