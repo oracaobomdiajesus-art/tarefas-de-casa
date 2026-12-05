@@ -324,7 +324,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 13h15'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 13h25'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -524,7 +524,7 @@ function telaHoje() {
   S.otim = S.otim || {};
   // Regra "Marcadas vão para o fim da lista" desligada: toda tarefa já marcada no dia fica no lugar dela, só com o
   // sinal (inclusive depois de reabrir o app); ligada: sai da lista e vai para Feito hoje / Não feitas / Dispensadas.
-  const marcada = t => !marcadasParaBaixo() && (!!S.otim[t.id] || (feitaTotal(t) && !encerrada(t)));
+  const marcada = t => !marcadasParaBaixo() && (!!S.otim[t.id] || ficaNoLugar(t));
   const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
   const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
   const feitas = itens.filter(t => !marcada(t) && t.feitos > 0);
@@ -602,10 +602,13 @@ function telaHoje() {
       '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
       acoesItem(t) + '</div>').join(''));
   }
-  if (soDisp.length) {
+  // Dispensadas: seção recolhida no fim. O funcionário só vê se a regra "Mostrar dispensadas ao funcionário" estiver ligada.
+  if (soDisp.length && (d.adm || dispVer())) {
+    S.fechada = S.fechada || {};
+    if (!('dispensadas' in S.fechada)) S.fechada.dispensadas = true;
     h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
       '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
-      acoesItem(t) + '</div>').join(''));
+      acoesItem(t).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
   }
   // Tarefas que saíram do painel de hoje porque foram adiadas pra OUTRO DIA (ex.: "próxima folga") — sem
   // essa seção elas ficariam invisíveis. Dá pra desfazer (volta pra hoje) se ainda não foi feita no dia
@@ -623,7 +626,7 @@ function telaHoje() {
   if (!marcadasParaBaixo()) {
     S.maeAuto = S.maeAuto || {};
     itens.forEach(t => {
-      if (S.otim[t.id] || !feitaTotal(t) || encerrada(t)) return;
+      if (S.otim[t.id] || !ficaNoLugar(t)) return;
       if (maeTravada(t)) S.maeAuto[t.id] = 1; // mãe concluída pelas filhas: sem botão Desfazer nela
       marcarLinha(t.id, t.feitos > 0 ? 'feita' : t.nao > 0 ? 'nao' : 'disp');
     });
@@ -683,6 +686,18 @@ function atraso(t) {
 function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAtivo() && t.esperado > t.feitos ? limitePadrao(t) : ''); }
 /** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
 /** Regra "Marcadas vão para o fim da lista" (⚙️ Regras). Desligada (padrão): a linha marcada fica no lugar. */
+/** Regra "Dispensadas vão para o fim da lista" (padrão ligada) e "Mostrar dispensadas ao funcionário" (padrão desligada). */
+function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFim === false); }
+function dispVer() { return !!(S.dados && S.dados.regras && S.dados.regras.dispVer); }
+function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
+/** Tarefa já marcada que fica no lugar (regra "Marcadas vão para o fim" desligada), menos as dispensadas quando elas vão pro fim. */
+function ficaNoLugar(t) { return feitaTotal(t) && !encerrada(t) && !(dispFim() && soDispensada(t)); }
+/** ADM: desativa a tarefa (sai da rotina) direto da seção Dispensadas. Dá para trazer de volta na Programação. */
+function desativarDoPainel(id) {
+  const t = item(id);
+  confirmar('⛔ Tirar da rotina', 'Desativar "' + (t ? t.nome : 'esta tarefa') + '"? Ela para de aparecer nos próximos dias. Dá para reativar em Programação.', 'Desativar', () =>
+    api('definirAtiva', id, false, S.token).then(r => { S.prog = r; toast('⛔ Tarefa desativada'); carregar(); }));
+}
 function marcadasParaBaixo() { return !!(S.dados && S.dados.regras && S.dados.regras.marcadasParaBaixo); }
 function limiteAtivo() { return !(S.dados && S.dados.regras && S.dados.regras.usarLimite === false); }
 /** Tarefa sem horário: manhã e tarde vão até o limite da tarde; noite até o limite da noite. */
@@ -1610,6 +1625,10 @@ const REGRAS = [
     txt: 'Ligada: é preciso marcar cada subtarefa e a mãe conclui sozinha. Desligada: marcar a mãe marca todas as subtarefas do dia juntas.' },
   { titulo: '⬇️ Marcadas vão para o fim da lista', chave: 'Marcadas vão para o fim da lista',
     txt: 'Ligada: ao marcar feita, não feita ou dispensada, a tarefa sai da lista e vai para as seções lá embaixo. Desligada: a linha só muda de cor e fica no lugar.' },
+  { titulo: '🚫 Dispensadas vão para o fim da lista', chave: 'Dispensadas vão para o fim da lista',
+    txt: 'Ligada: tarefa dispensada sai da lista do dia e vai para a seção Dispensadas, recolhida lá embaixo. Desligada: fica no lugar, como as outras marcadas.' },
+  { titulo: '👀 Mostrar dispensadas ao funcionário', chave: 'Mostrar dispensadas ao funcionário',
+    txt: 'Ligada: o funcionário também vê a seção Dispensadas. Desligada: só o ADM vê; para o funcionário a tarefa dispensada some da tela.' },
   { titulo: '🪣 Faxinas por dia', campos: ['Faxinas por dia (máx)'],
     txt: 'Quantas faxinas o app encaixa sozinho em cada dia de folga. Você ainda pode escolher mais pelo 🔄.' },
 ];
