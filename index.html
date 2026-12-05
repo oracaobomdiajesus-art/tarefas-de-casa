@@ -328,7 +328,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 14h00'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 14h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -577,7 +577,11 @@ function telaHoje() {
     if (Object.keys(grupos).length > 1) h += '<div class="grupo g-' + ({ 'Manhã': 'manha', 'Tarde': 'tarde', 'Noite': 'noite', 'Faxina': 'faxina' }[g] || 'outras') +
       '"' + (g === 'Faxina' ? ' id="anc-faxina"' : '') + '>' +
       ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxinas e extras do dia' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
-    grupos[g].sort(ordenar).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
+    // Regra "Marcadas descem no turno com o app parado": marcadas vão para o fim do turno, menos as marcadas agora
+    // (S.recentes), que ficam no lugar até o app ficar 1 minuto sem ninguém mexer.
+    const desce = t => descerParado() && (feitaTotal(t) || !!S.otim[t.id]) && !(S.recentes && S.recentes[t.id]);
+    grupos[g].sort(ordenar);
+    grupos[g].filter(t => !desce(t)).concat(grupos[g].filter(desce)).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
   });
 
   if (feitas.length) {
@@ -692,6 +696,17 @@ function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAti
 /** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
 /** Regra "Marcadas vão para o fim da lista" (⚙️ Regras). Desligada (padrão): a linha marcada fica no lugar. */
 /** Regra "Dispensadas vão para o fim da lista" (padrão ligada) e "Mostrar dispensadas ao funcionário" (padrão ligada). */
+function descerParado() { return !(S.dados && S.dados.regras && S.dados.regras.descerParado === false); }
+/* 1 minuto sem toque: as marcadas de agora descem para o fim do turno (sem recarregar, sem mexer em quem está usando). */
+let ultimoToque = Date.now();
+['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { passive: true }));
+window.addEventListener('scroll', () => { ultimoToque = Date.now(); }, { passive: true });
+setInterval(() => {
+  if (!S.recentes || !Object.keys(S.recentes).length || Date.now() - ultimoToque < 60000) return;
+  if (S.aba !== 'hoje' || !S.dados || S.modoSelecao || !document.getElementById('modal').classList.contains('oculto')) return;
+  S.recentes = {};
+  if (descerParado()) telaHoje();
+}, 10000);
 function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFim === false); }
 function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
 function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
@@ -1052,6 +1067,7 @@ let filaSalvar = Promise.resolve(), salvando = 0, versaoAcoes = 0, timerSync = n
 function seloSync(txt) { const el = document.getElementById('seloSync'); if (!el) return; if (txt) el.textContent = txt; el.classList.toggle('on', !!txt); }
 /** Aplica a ação só nos dados locais (a tela já mostra o resultado; o servidor confirma depois). */
 function aplicarLocal(t, acao, extra) {
+  (S.recentes = S.recentes || {})[t.id] = 1;
   const hora = new Date().toTimeString().slice(0, 5);
   if (acao === 'feita') { t.feitos++; t.feitosLista = (t.feitosLista || []).concat([{ hora, minutos: extra.min || '', opcao: extra.opcao || '' }]); }
   else if (acao === 'nao') { t.nao++; t.motivos = (t.motivos || []).concat(['Não feita: ']); }
@@ -1632,6 +1648,8 @@ const REGRAS = [
     txt: 'Ligada: é preciso marcar cada subtarefa e a mãe conclui sozinha. Desligada: marcar a mãe marca todas as subtarefas do dia juntas.' },
   { titulo: '⬇️ Marcadas vão para o fim da lista', chave: 'Marcadas vão para o fim da lista',
     txt: 'Ligada: ao marcar feita, não feita ou dispensada, a tarefa sai da lista e vai para as seções lá embaixo. Desligada: a linha só muda de cor e fica no lugar.' },
+  { titulo: '⏬ Marcadas descem no turno com o app parado', chave: 'Marcadas descem no turno com o app parado',
+    txt: 'Ligada: depois de 1 minuto sem ninguém mexer no app, as tarefas marcadas descem para o fim do turno delas. Enquanto alguém está usando, nada sai do lugar.' },
   { titulo: '🚫 Dispensadas vão para o fim da lista', chave: 'Dispensadas vão para o fim da lista',
     txt: 'Ligada: tarefa dispensada sai da lista do dia e vai para a seção Dispensadas, recolhida lá embaixo. Desligada: fica no lugar, como as outras marcadas.' },
   { titulo: '👀 Mostrar dispensadas ao funcionário', chave: 'Mostrar dispensadas ao funcionário',
