@@ -251,7 +251,7 @@ function configurarPlanilha() {
     });
     r.clearDataValidations().setNumberFormat('General').setValues(v);
   })();
-  lista_(sh.getRange(2, col('prioridade'), n), ['0', '1', '2', '3']);
+  sh.getRange(2, col('prioridade'), n).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThanOrEqualTo(0).build());
   lista_(sh.getRange(2, col('folha'), n), ['Manhã', 'Tarde', 'Noite', 'Faxina', '']);
   lista_(sh.getRange(2, col('freq'), n), ['D', 'S', 'M', 'F', 'T', 'X', 'FS', '']);
   lista_(sh.getRange(2, col('posicao'), n), ['Palco', 'Bastidor', '']);
@@ -1024,6 +1024,13 @@ function definirAtiva(id, ativa, token) {
  * Ao soltar, a tarefa que só acompanhava a mãe (sem frequência própria) herda a frequência e o turno dela,
  * para não sumir da rotina.
  */
+/** ADM: muda as estrelas (prioridade, sem limite) direto da tela Hoje, sem abrir a edição. */
+function definirPrioridade(id, n, token) {
+  exigirAdm_(token);
+  escreverCampo_(String(id), 'prioridade', Math.max(0, Math.round(Number(n)) || 0));
+  return { ok: true };
+}
+
 function definirMae(id, maeId, dia, token) {
   exigirAdm_(token);
   maeId = String(maeId || '');
@@ -1076,7 +1083,7 @@ function salvarTarefa(o, token) {
       if (!campo) return sh.getRange(linha, i + 1).getValue();
       const v = o[campo[0]];
       if (['ativa', 'clima'].indexOf(campo[0]) >= 0) return v === true;
-      if (campo[0] === 'prioridade') { const n = Math.round(Number(v)); return String(isNaN(n) ? 0 : Math.max(0, Math.min(3, n))); }
+      if (campo[0] === 'prioridade') { const n = Math.round(Number(v)); return String(isNaN(n) ? 0 : Math.max(0, n)); }
       return v === undefined || v === null ? '' : String(v);
     });
     sh.getRange(linha, 1, 1, valores.length).setValues([valores]);
@@ -2100,7 +2107,7 @@ function lerTarefas_() {
     t.mae = String(t.mae || '');
     t.ativa = bool(t.ativa);
     // Prioridade agora é um nível 0-3 (⭐ a ⭐⭐⭐), não mais sim/não; TRUE antigo (de antes da migração) vira nível 2.
-    t.prioridade = bool(t.prioridade) ? 2 : Math.max(0, Math.min(3, Math.round(Number(t.prioridade)) || 0));
+    t.prioridade = bool(t.prioridade) ? 2 : Math.max(0, Math.round(Number(t.prioridade)) || 0);
     t.clima = bool(t.clima);
     t.vezes = Number(t.vezes) || 1;
     t.freq = String(t.freq || '').toUpperCase();
@@ -2286,7 +2293,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade,
 };
 
 function doPost(e) {
