@@ -1018,6 +1018,41 @@ function definirAtiva(id, ativa, token) {
   try { escreverCampo_(id, 'ativa', ativa === true || ativa === 'true'); } finally { lock.releaseLock(); }
   return getProgramacao(token);
 }
+/**
+ * ADM: faz a tarefa virar subtarefa (Palco) de outra, arrastando na tela Hoje. maeId vazio = solta da mãe.
+ * Ao soltar, a tarefa que só acompanhava a mãe (sem frequência própria) herda a frequência e o turno dela,
+ * para não sumir da rotina.
+ */
+function definirMae(id, maeId, dia, token) {
+  exigirAdm_(token);
+  maeId = String(maeId || '');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const tarefas = lerTarefas_();
+    const t = tarefas.find(x => x.id === id);
+    if (!t) throw new Error('Tarefa não encontrada.');
+    if (maeId) {
+      const m = tarefas.find(x => x.id === maeId);
+      if (!m) throw new Error('Tarefa mãe não encontrada.');
+      if (maeId === id) throw new Error('A tarefa não pode ser filha dela mesma.');
+      if (m.mae) throw new Error('"' + m.nome + '" já é subtarefa; escolha a tarefa mãe dela.');
+      if (tarefas.some(x => x.mae === id && x.ativa)) throw new Error('"' + t.nome + '" tem subtarefas; não pode virar filha.');
+      escreverCampo_(id, 'mae', maeId);
+      escreverCampo_(id, 'posicao', 'Palco');
+    } else if (t.mae) {
+      const m = tarefas.find(x => x.id === t.mae);
+      if (m && !t.freq) {
+        escreverCampo_(id, 'freq', m.freq);
+        if (!t.folha) escreverCampo_(id, 'folha', m.folha);
+        if (m.dias) escreverCampo_(id, 'dias', m.dias);
+      }
+      escreverCampo_(id, 'mae', '');
+      escreverCampo_(id, 'posicao', '');
+    }
+  } finally { lock.releaseLock(); }
+  return getDados(dia, token);
+}
 function salvarTarefa(o, token) {
   exigirAdm_(token);
   if (!o.nome) throw new Error('Dê um nome para a tarefa.');
@@ -2249,7 +2284,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae,
 };
 
 function doPost(e) {
