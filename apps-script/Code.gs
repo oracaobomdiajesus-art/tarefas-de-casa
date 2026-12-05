@@ -1888,26 +1888,31 @@ function opcoesEscolhaDia_(c, t, dia) {
   lista.forEach(o => { vistos[o.toLowerCase()] = 1; });
   const regs = c.regs.filter(r => r.id === t.id && (r.tipo === TIPO.FEITO || r.tipo === TIPO.ESCOLHA) && r.opcao)
     .sort((a, b) => a.carimbo - b.carimbo);
-  regs.forEach(r => { const k = r.opcao.toLowerCase(); if (!vistos[k]) { vistos[k] = 1; lista.push(r.opcao); } });
+  regs.forEach(r => partesOpcao_(r.opcao).forEach(o => { const k = o.toLowerCase(); if (!vistos[k]) { vistos[k] = 1; lista.push(o); } }));
   const doDia = regs.filter(r => r.data === dia);
   const escolhida = (doDia.filter(r => r.tipo === TIPO.ESCOLHA).pop() || doDia.pop() || {}).opcao || '';
   return { modo: 'escolha', lista: lista.map(o => ({ nome: o, feitaEm: '' })), sugestao: escolhida, escolhida, hoje: escolhida };
 }
 
-/** Grava a opção escolhida para o dia (ex.: o que picar hoje). Opção nova entra também na lista da tarefa. */
+/** Várias opções escolhidas no mesmo dia ficam juntas num texto só, separadas por " + ". */
+function partesOpcao_(txt) { return String(txt || '').split(' + ').map(s => s.trim()).filter(Boolean); }
+
+/** Grava a(s) opção(ões) escolhida(s) para o dia (ex.: o que picar hoje). Opção nova entra também na lista da tarefa. */
 function escolherOpcaoDia(id, dia, texto, token) {
   texto = String(texto || '').replace(/;/g, ',').trim();
   return mudar_(() => {
     const t = lerTarefas_().find(x => x.id === id);
     if (!t) throw new Error('Tarefa não encontrada: ' + id);
     registrar_(id, dia, TIPO.ESCOLHA, { opcao: texto, quem: ehAdm_(token) ? 'ADM' : 'Funcionário', t });
-    if (!texto || splitLista_(t.opcoes).some(o => o.toLowerCase() === texto.toLowerCase())) return;
+    const atuais = splitLista_(t.opcoes);
+    const novas = partesOpcao_(texto).filter(p => !atuais.some(o => o.toLowerCase() === p.toLowerCase()));
+    if (!novas.length) return;
     const sh = aba_(ABA.TAREFAS);
     const cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
     const col = cab.indexOf('Opções') + 1;
     const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]));
     const linha = ids.indexOf(id) + 2;
-    if (col > 0 && linha > 1) sh.getRange(linha, col).setNumberFormat('@').setValue(splitLista_(t.opcoes).concat([texto]).join('; '));
+    if (col > 0 && linha > 1) sh.getRange(linha, col).setNumberFormat('@').setValue(atuais.concat(novas).join('; '));
   }, dia, token);
 }
 
