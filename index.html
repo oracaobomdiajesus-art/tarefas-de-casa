@@ -324,7 +324,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 13h25'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 13h35'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -686,9 +686,9 @@ function atraso(t) {
 function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAtivo() && t.esperado > t.feitos ? limitePadrao(t) : ''); }
 /** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
 /** Regra "Marcadas vão para o fim da lista" (⚙️ Regras). Desligada (padrão): a linha marcada fica no lugar. */
-/** Regra "Dispensadas vão para o fim da lista" (padrão ligada) e "Mostrar dispensadas ao funcionário" (padrão desligada). */
+/** Regra "Dispensadas vão para o fim da lista" (padrão ligada) e "Mostrar dispensadas ao funcionário" (padrão ligada). */
 function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFim === false); }
-function dispVer() { return !!(S.dados && S.dados.regras && S.dados.regras.dispVer); }
+function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
 function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
 /** Tarefa já marcada que fica no lugar (regra "Marcadas vão para o fim" desligada), menos as dispensadas quando elas vão pro fim. */
 function ficaNoLugar(t) { return feitaTotal(t) && !encerrada(t) && !(dispFim() && soDispensada(t)); }

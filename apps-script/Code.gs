@@ -65,7 +65,7 @@ const CONFIG_PADRAO = [
   ['Mãe só conclui com as filhas', 'TRUE', 'Se ligado, a tarefa mãe só conclui quando cada subtarefa for marcada. Desligado: marcar a mãe marca todas as subtarefas do dia juntas.'],
   ['Marcadas vão para o fim da lista', 'FALSE', 'Se ligado, tarefa marcada (feita, não feita ou dispensada) sai da lista e vai para as seções de baixo. Desligado: a linha só muda de cor e fica no lugar.'],
   ['Dispensadas vão para o fim da lista', 'TRUE', 'Se ligado, tarefa dispensada sai da lista do dia e vai para a seção Dispensadas, lá embaixo (vale mesmo com "Marcadas vão para o fim da lista" desligada).'],
-  ['Mostrar dispensadas ao funcionário', 'FALSE', 'Se desligado, só o ADM vê a seção Dispensadas; para o funcionário a tarefa dispensada some da tela.'],
+  ['Mostrar dispensadas ao funcionário', 'TRUE', 'Se desligado, só o ADM vê a seção Dispensadas; para o funcionário a tarefa dispensada some da tela.'],
   ['Fechar dia automaticamente', 'TRUE', 'Se ligado, ao abrir o app depois da virada do dia, tudo que ficou sem nenhuma marcação no dia anterior vira "não feita" sozinho. Vale pro dia inteiro, não depende de horário (tem mais prioridade que o horário individual).'],
 ];
 
@@ -2139,7 +2139,7 @@ function lerConfig_() {
     sobraSabado: String(m['Sobra do sábado vai pro domingo'] === undefined ? 'TRUE' : m['Sobra do sábado vai pro domingo']).toUpperCase() !== 'FALSE',
     marcadasParaBaixo: String(m['Marcadas vão para o fim da lista'] || 'FALSE').toUpperCase() === 'TRUE',
     dispFim: String(m['Dispensadas vão para o fim da lista'] || 'TRUE').toUpperCase() !== 'FALSE',
-    dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'FALSE').toUpperCase() === 'TRUE',
+    dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'TRUE').toUpperCase() !== 'FALSE',
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }
