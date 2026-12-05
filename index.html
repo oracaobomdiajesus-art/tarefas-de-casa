@@ -121,6 +121,9 @@
   .trancar-linha { text-align:right; margin:6px 0 -4px; } .trancar-linha .mini { background:#fff; color:#991b1b; border:1px solid #fca5a5; border-radius:99px; padding:4px 11px; font-weight:700; font-size:13px; }
   body.dia-trancado .rapidas, body.dia-trancado .acoes button:not([aria-label="Mais opções"]), body.dia-trancado .desf-otim, body.dia-trancado #barraSel { display:none !important; }
   body.dia-trancado .caixas-esc, body.dia-trancado .escolha-dia, body.dia-trancado .estr, body.dia-trancado .escolha button { pointer-events:none; opacity:.6; }
+  .mae-fixa { position:-webkit-sticky; position:sticky; top:var(--topo-mae, 100px); z-index:3; height:0; overflow:visible; }
+  .mae-fixa > span { display:none; margin:0 -10px; padding:7px 12px; font-weight:800; font-size:15px; border-radius:0 0 10px 10px; box-shadow:0 3px 6px rgba(0,0,0,.12); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mae-fixa.presa > span { display:block; }
   .estr { white-space:nowrap; color:#b45309; } .estr.toca { cursor:pointer; padding:2px 4px; margin:-2px 0; border-radius:8px; background:rgba(255,255,255,.55); }
   body.adm .cartao { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .escolha-dia button { border:1px solid #eab308; background:#fff; color:#5b4600; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:700; margin-left:6px; }
@@ -343,7 +346,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 18h00'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 18h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -545,10 +548,10 @@ function telaHoje() {
   S.otim = S.otim || {};
   // Regra "Marcadas vão para o fim da lista" desligada: toda tarefa já marcada no dia fica no lugar dela, só com o
   // sinal (inclusive depois de reabrir o app); ligada: sai da lista e vai para Feito hoje / Não feitas / Dispensadas.
-  const marcada = t => !marcadasParaBaixo() && (!!S.otim[t.id] || ficaNoLugar(t));
+  const marcada = t => !marcadasParaBaixo() && !(dispFim() && (famDisp(t) || (t.mae && famDisp(item(t.mae))))) && (!!S.otim[t.id] || ficaNoLugar(t));
   const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
   const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
-  const feitas = itens.filter(t => !marcada(t) && t.feitos > 0);
+  const feitas = itens.filter(t => !marcada(t) && t.feitos > 0 && !(dispFim() && famDisp(t)));
   const naoFeitas = itens.filter(t => !marcada(t) && t.nao + t.disp > 0);
   const nPend = pend.filter(t => !marcada(t)).length;
   let h = kpisHtml();
@@ -621,7 +624,9 @@ function telaHoje() {
   // escapatória tranquila (doença, tarefa por engano etc.) e não precisa resolver nada na hora — mas
   // ainda assim dá pra desfazer e voltar pro painel normal, ou (ADM) ir direto editar a tarefa.
   const soNao = naoFeitas.filter(t => t.nao > 0);
-  const soDisp = naoFeitas.filter(t => t.disp > 0);
+  // Família dispensada vai inteira para Dispensadas: a mãe aparece com as subtarefas listadas embaixo dela.
+  const maesDisp = dispFim() ? itens.filter(t => !encerrada(t) && famDisp(t)) : [];
+  const soDisp = maesDisp.concat(naoFeitas.filter(t => t.disp > 0 && !maesDisp.some(m => m.id === t.mae)));
   const acoesItem = t => '<div class="acoes">' +
     (S.modoSelecao ? botaoDesfSel(t.id) : '<button onclick="desfazerLinha(' + js(t.id) + ')">↩ Desfazer</button>') +
     (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
@@ -635,8 +640,10 @@ function telaHoje() {
     S.fechada = S.fechada || {};
     if (!('dispensadas' in S.fechada)) S.fechada.dispensadas = true;
     h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
-      acoesItem(t).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + (famDisp(t)
+        ? '📋 ' + esc(filhasDoDia(t).map(f => f.nome).join(' · '))
+        : esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · '))) + '</div>' +
+      (famDisp(t) && !S.modoSelecao ? acoesItem(t).replace('desfazerLinha(', 'desfazerFamilia(') : acoesItem(t)).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
   }
   // Tarefas que saíram do painel de hoje porque foram adiadas pra OUTRO DIA (ex.: "próxima folga") — sem
   // essa seção elas ficariam invisíveis. Dá pra desfazer (volta pra hoje) se ainda não foi feita no dia
@@ -679,7 +686,22 @@ function fixarGrupos() {
   const alt = document.querySelector('header').offsetHeight;
   const gs = document.querySelectorAll('.grupo');
   for (let i = 0; i < gs.length; i++) gs[i].style.top = alt + 'px';
+  document.documentElement.style.setProperty('--topo-mae', (alt + (gs[0] ? gs[0].offsetHeight : 0)) + 'px');
+  presaMae();
 }
+/** Rolando dentro de uma família: o nome da mãe fica fixo no topo enquanto as subtarefas dela estão na tela. */
+function presaMae() {
+  const lim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topo-mae')) || 0;
+  document.querySelectorAll('.mae-fixa').forEach(el => {
+    const card = el.closest('.cartao'), topo = card && card.querySelector(':scope > .topo-c');
+    const presa = !!topo && topo.getBoundingClientRect().bottom < lim + 4;
+    if (presa !== el.classList.contains('presa')) {
+      el.classList.toggle('presa', presa);
+      if (presa) el.firstChild.style.background = getComputedStyle(card).backgroundColor;
+    }
+  });
+}
+window.addEventListener('scroll', presaMae, { passive: true });
 window.addEventListener('resize', fixarGrupos);
 // o cabeçalho muda de altura (legenda aberta, recolher, texto quebrando): as faixas acompanham
 if (window.ResizeObserver) new ResizeObserver(fixarGrupos).observe(document.querySelector('header'));
@@ -734,7 +756,18 @@ function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFi
 function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
 function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
 /** Tarefa já marcada que fica no lugar (regra "Marcadas vão para o fim" desligada), menos as dispensadas quando elas vão pro fim. */
-function ficaNoLugar(t) { return feitaTotal(t) && !encerrada(t) && !(dispFim() && soDispensada(t)); }
+function ficaNoLugar(t) { return feitaTotal(t) && !encerrada(t) && !(dispFim() && (soDispensada(t) || famDisp(t))); }
+/** Família dispensada: mãe com subtarefas em que TODAS as subtarefas do dia foram dispensadas (ex.: 🚫 na mãe). */
+function famDisp(t) { if (!t || !t.temSubsPalco) return false; const fs = filhasDoDia(t); return fs.length > 0 && fs.every(soDispensada); }
+/** Desfaz a dispensa da família inteira: as subtarefas voltam a ficar em aberto e a mãe também. */
+function desfazerFamilia(id) {
+  const t = item(id); if (!t) return;
+  filhasDoDia(t).forEach(f => { if (soDispensada(f)) { f.disp = 0; f.motivos = []; } delete S.otim[f.id]; });
+  t.feitos = 0; t.feitosLista = []; delete S.otim[id];
+  if (S.otimMae) delete S.otimMae[id]; if (S.maeAuto) delete S.maeAuto[id];
+  versaoAcoes++; telaHoje(); toast('↩ Desfeito');
+  salvarFundo('desfazerNao', [id, S.dados.dia, S.token]);
+}
 /** ADM: desativa a tarefa (sai da rotina) direto da seção Dispensadas. Dá para trazer de volta na Programação. */
 function desativarDoPainel(id) {
   const t = item(id);
@@ -901,7 +934,7 @@ function cartao(t, filhas, filha) {
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
     botoesRapidos(t) + '</div>' +
-    (filhas.length ? '<div class="filhas">' + filhas.sort(ordenarIrmas).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
+    (filhas.length ? '<div class="filhas"><div class="mae-fixa"><span>⬆ ' + esc(t.nome) + '</span></div>' + filhas.sort(ordenarIrmas).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
 }
 
 /**
