@@ -448,7 +448,7 @@ function itemDia_(c, t, dia, e, r) {
     adiadoAte: ultAdiado && ultAdiado.carimbo > ultFeito ? ultAdiado.ate.slice(11) : '',
     tipo: t.tipo, soFolga: soFolga_(t), flex: flex_(t), fimPeriodo: flex_(t) && !surDemanda_(t) ? periodo_(t, dia)[1] : '', faxina: t.folha === 'Faxina', reforco: !!t.reforcoDe, posicao: t.posicao,
     podeAdiar: podeAdiarFlex_(c, t, dia),
-    nSubs: c.subs[t.id].length, filhasPorEscolha: c.subs[t.id].some(s => !!condEscolha_(s)), temSubsPalco: c.subs[t.id].some(s => s.posicao === 'Palco'), materiais: materiais_(c, t),
+    porEscolha: condEscolha_(t), nSubs: c.subs[t.id].length, filhasPorEscolha: c.subs[t.id].some(s => !!condEscolha_(s)), temSubsPalco: c.subs[t.id].some(s => s.posicao === 'Palco'), materiais: materiais_(c, t),
     obs: t.obs,
     temFotos: !!(t.fotoAntes || t.fotoDepois), temVideo: !!t.video, temPassos: !!t.passos, temDescricao: !!t.descricao,
     subs: c.subs[t.id].map(s => ({ id: s.id, nome: s.nome, tempo: tempo_(c, s).valor, posicao: s.posicao })),
