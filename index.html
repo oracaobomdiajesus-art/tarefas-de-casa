@@ -324,7 +324,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 13h05'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 13h15'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -1139,20 +1139,35 @@ function sincronizar(redesenhar) {
   }).withFailureHandler(() => {}).getDados(dia, S.token);
 }
 /** Opção do dia (memória "Escolher no dia", ex.: Picar legumes): toca numa da lista ou escreve uma nova. */
+/** Pode marcar mais de uma; vão juntas, separadas por " + ". */
 function escolherDoDia(id) {
   const t = item(id); if (!t) return;
   const atual = escolhaDe(t);
-  abrir('<h2>' + esc(t.nome) + '</h2><p class="tags">O que vai ser hoje?</p>' +
-    t.opcoes.lista.map(o => '<button class="btn ' + (o.nome === atual ? 'az' : 'sec') + '" onclick="salvarEscolhaDia(' + js(id) + ',' + js(o.nome) + ')">' +
-      (o.nome === atual ? '✔ ' : '') + esc(o.nome) + '</button>').join('') +
-    '<label class="c">Outra opção (entra na lista)</label><input id="novaOpcao" placeholder="ex.: Repolho em tiras finas">' +
-    '<button class="btn ve" onclick="const v=document.getElementById(\'novaOpcao\').value.trim();if(v)salvarEscolhaDia(' + js(id) + ',v)">➕ Usar esta</button>');
+  S.selEscolha = atual ? atual.split(' + ').map(x => x.trim()).filter(Boolean) : [];
+  desenharEscolha(id);
+}
+function desenharEscolha(id) {
+  const t = item(id); if (!t) return;
+  const sel = S.selEscolha || [];
+  const nomes = t.opcoes.lista.map(o => o.nome).concat(sel.filter(x => !t.opcoes.lista.some(o => o.nome === x)));
+  abrir('<h2>' + esc(t.nome) + '</h2><p class="tags">O que vai ser hoje? Pode marcar mais de um.</p>' +
+    nomes.map(n => '<button class="btn ' + (sel.indexOf(n) >= 0 ? 'az' : 'sec') + '" onclick="alternarEscolha(' + js(id) + ',' + js(n) + ')">' +
+      (sel.indexOf(n) >= 0 ? '☑ ' : '☐ ') + esc(n) + '</button>').join('') +
+    '<label class="c">Outra opção (entra na lista)</label><div class="grade2"><input id="novaOpcao" placeholder="escreva aqui">' +
+    '<button class="btn sec" onclick="const v=document.getElementById(\'novaOpcao\').value.replace(/[;+]/g,\',\').trim();if(v){if(S.selEscolha.indexOf(v)<0)S.selEscolha.push(v);desenharEscolha(' + js(id) + ')}">➕ Incluir</button></div>' +
+    '<button class="btn ve"' + (sel.length ? '' : ' disabled') + ' onclick="salvarEscolhaDia(' + js(id) + ',S.selEscolha.join(\' + \'))">💾 Salvar' + (sel.length ? ' (' + sel.length + ')' : '') + '</button>');
+}
+function alternarEscolha(id, n) {
+  const i = S.selEscolha.indexOf(n);
+  if (i >= 0) S.selEscolha.splice(i, 1); else S.selEscolha.push(n);
+  desenharEscolha(id);
 }
 function salvarEscolhaDia(id, valor) {
   const t = item(id); if (!t) return;
   valor = String(valor).replace(/;/g, ',').trim();
+  if (!valor) return;
   fechar();
-  if (!t.opcoes.lista.some(o => o.nome.toLowerCase() === valor.toLowerCase())) t.opcoes.lista.push({ nome: valor, feitaEm: '' });
+  valor.split(' + ').forEach(p => { if (!t.opcoes.lista.some(o => o.nome.toLowerCase() === p.toLowerCase())) t.opcoes.lista.push({ nome: p, feitaEm: '' }); });
   t.opcoes.escolhida = t.opcoes.sugestao = t.opcoes.hoje = valor;
   delete S.escolha[id];
   versaoAcoes++;
