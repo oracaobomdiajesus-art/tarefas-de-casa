@@ -395,6 +395,7 @@ function getDados(dia, token) {
     faxinasElegiveis: faxinasElegiveis_(c, dia).map(t => t.id),
     regras: { maeBloqueada: c.cfg.maeBloqueada, usarLimite: c.cfg.usarLimite, marcadasParaBaixo: c.cfg.marcadasParaBaixo,
       dispFim: c.cfg.dispFim, dispVer: c.cfg.dispVer, descerParado: c.cfg.descerParado },
+    trancado: c.cfg.diasTrancados.indexOf(dia) >= 0,
   };
 }
 
@@ -566,6 +567,7 @@ function dispensar(id, dia, motivo, token) {
  * só conclui de forma derivada — ver sincronizarMae_/resincronizarMae_ e bloquearSeTemSubsPalco_).
  */
 function concluirVarias(ids, dia, token) {
+  exigirDiaAberto_(dia);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -594,6 +596,7 @@ function concluirVarias(ids, dia, token) {
  * aplicadas) para o frontend montar um resumo tipo "2 adiadas e 1 feita".
  */
 function aplicarVarias(itens, dia, token) {
+  exigirDiaAberto_(dia);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   const contagem = { feita: 0, nao: 0, dispensada: 0, adiar: 0 };
@@ -901,7 +904,27 @@ function definirFaxinasDoDia(ids, dia, token) {
   }, dia, token);
 }
 
+/** Dia trancado pelo ADM: ninguém marca nem muda nada nesse dia até o ADM destrancar. */
+function exigirDiaAberto_(dia) {
+  if (lerConfig_().diasTrancados.indexOf(dataStr_(dia)) >= 0) throw new Error('🔒 Este dia está trancado pelo ADM. Só o ADM pode destrancar.');
+}
+
+/** ADM: tranca (on = true) ou destranca o dia. Guarda a lista em Config → "Dias trancados". */
+function trancarDia(dia, on, token) {
+  exigirAdm_(token);
+  dia = dataStr_(dia);
+  const sh = aba_(ABA.CONFIG);
+  const vals = sh.getDataRange().getValues();
+  let linha = vals.findIndex(r => String(r[0]).trim() === 'Dias trancados') + 1;
+  const atual = linha > 0 ? splitLista_(String(vals[linha - 1][1] || '')).map(dataStr_) : [];
+  const nova = atual.filter(x => x !== dia).concat(on ? [dia] : []).sort();
+  if (linha < 1) { linha = sh.getLastRow() + 1; sh.getRange(linha, 1, 1, 3).setValues([['Dias trancados', '', 'Dias em que ninguém pode marcar nem mudar nada (o ADM tranca e destranca na tela Hoje).']]); }
+  sh.getRange(linha, 2).setNumberFormat('@').setValue(nova.join('; '));
+  return getDados(dia, token);
+}
+
 function mudar_(fn, dia, token) {
+  exigirDiaAberto_(dia);
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try { fn(); } finally { lock.releaseLock(); }
@@ -2217,6 +2240,7 @@ function lerConfig_() {
     descerParado: String(m['Marcadas descem no turno com o app parado'] || 'TRUE').toUpperCase() !== 'FALSE',
     dispFim: String(m['Dispensadas vão para o fim da lista'] || 'TRUE').toUpperCase() !== 'FALSE',
     dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'TRUE').toUpperCase() !== 'FALSE',
+    diasTrancados: splitLista_(String(m['Dias trancados'] || '')).map(dataStr_),
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }
@@ -2326,7 +2350,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar, trancarDia,
 };
 
 function doPost(e) {
