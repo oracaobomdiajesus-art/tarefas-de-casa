@@ -17,7 +17,7 @@
 
 const ABA = { TAREFAS: 'Tarefas', REGISTROS: 'Registros', AJUSTES: 'Ajustes', HISTORICO: 'Histórico', CONFIG: 'Config' };
 const TAG_AGENDA = 'tarefasCasaApp';
-const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', OK: 'CONF_OK', X: 'CONF_X' };
+const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', OK: 'CONF_OK', X: 'CONF_X' };
 
 const CAMPOS = [
   ['id', 'ID'], ['ativa', 'Ativa'], ['mae', 'Tarefa mãe'], ['posicao', 'Posição'], ['ordem', 'Ordem'],
@@ -253,7 +253,7 @@ function configurarPlanilha() {
   lista_(sh.getRange(2, col('freq'), n), ['D', 'S', 'M', 'F', 'T', 'X', 'FS', '']);
   lista_(sh.getRange(2, col('posicao'), n), ['Palco', 'Bastidor', '']);
   lista_(sh.getRange(2, col('tolerancia'), n), ['10', '20', '40']);
-  lista_(sh.getRange(2, col('memoria'), n), ['1 dia', '1 semana', '1 mês', 'Ciclo', '']);
+  lista_(sh.getRange(2, col('memoria'), n), ['1 dia', '1 semana', '1 mês', 'Ciclo', 'Escolher no dia', '']);
   sh.setFrozenRows(1);
   sh.setFrozenColumns(1);
   lista_(sh.getRange(2, col('tipo'), n), TIPOS);
@@ -326,9 +326,18 @@ function definirSenhaAdm() {
 
 /* ============================== WEB APP ============================== */
 
+/** Endereço do app (site). O link antigo do Apps Script só leva pra lá, para nenhum aparelho ficar na tela velha. */
+const SITE_URL = 'https://oracaobomdiajesus-art.github.io/tarefas-de-casa/';
+
 function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle('Tarefas de Casa')
+  const html = '<!DOCTYPE html><html><head><base target="_top"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
+    '<body style="font:18px system-ui,sans-serif;text-align:center;padding:40px 16px;background:#f3f4f7">' +
+    '<p style="font-size:40px;margin:0">🏠</p><h2>O app Tarefas de Casa mudou de endereço</h2>' +
+    '<p>Toque no botão para abrir o app novo e salve esse link na tela inicial.</p>' +
+    '<p><a href="' + SITE_URL + '" target="_top" style="display:inline-block;background:#16a34a;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:700">Abrir o app</a></p>' +
+    '<p style="font-size:14px;color:#6b7280">' + SITE_URL + '</p>' +
+    '<script>try { window.top.location.href = ' + JSON.stringify(SITE_URL) + '; } catch (e) {}</script></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('Tarefas de Casa')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -1846,9 +1855,10 @@ function materiais_(c, t) {
 
 /** Menu suspenso com memória: 1 dia / 1 semana / 1 mês / Ciclo. */
 function opcoesInfo_(c, t, dia) {
+  const mem = String(t.memoria || 'Ciclo').toLowerCase();
+  if (mem.indexOf('escolher') === 0) return opcoesEscolhaDia_(c, t, dia);
   const lista = splitLista_(t.opcoes);
   if (!lista.length) return null;
-  const mem = String(t.memoria || 'Ciclo').toLowerCase();
   const regs = c.regs.filter(r => r.id === t.id && r.tipo === TIPO.FEITO && r.opcao && r.data <= dia)
     .sort((a, b) => a.carimbo - b.carimbo);
   let feitas = {};
@@ -1865,6 +1875,40 @@ function opcoesInfo_(c, t, dia) {
   const hojeFeito = regs.filter(r => r.data === dia).map(r => r.opcao).pop() || '';
   const pendente = lista.find(o => !feitas[o]) || lista[0];
   return { lista: lista.map(o => ({ nome: o, feitaEm: feitas[o] || '' })), sugestao: hojeFeito || pendente, hoje: hojeFeito };
+}
+
+/**
+ * Memória "Escolher no dia" (ex.: Picar legumes): a lista é a das Opções mais tudo que já foi usado antes
+ * (registros FEITO/ESCOLHA dessa tarefa). A escolha do dia fica gravada como ESCOLHA na aba Registros,
+ * então aparece igual no celular e no tablet. Sem escolha no dia, nada vem marcado.
+ */
+function opcoesEscolhaDia_(c, t, dia) {
+  const lista = splitLista_(t.opcoes);
+  const vistos = {};
+  lista.forEach(o => { vistos[o.toLowerCase()] = 1; });
+  const regs = c.regs.filter(r => r.id === t.id && (r.tipo === TIPO.FEITO || r.tipo === TIPO.ESCOLHA) && r.opcao)
+    .sort((a, b) => a.carimbo - b.carimbo);
+  regs.forEach(r => { const k = r.opcao.toLowerCase(); if (!vistos[k]) { vistos[k] = 1; lista.push(r.opcao); } });
+  const doDia = regs.filter(r => r.data === dia);
+  const escolhida = (doDia.filter(r => r.tipo === TIPO.ESCOLHA).pop() || doDia.pop() || {}).opcao || '';
+  return { modo: 'escolha', lista: lista.map(o => ({ nome: o, feitaEm: '' })), sugestao: escolhida, escolhida, hoje: escolhida };
+}
+
+/** Grava a opção escolhida para o dia (ex.: o que picar hoje). Opção nova entra também na lista da tarefa. */
+function escolherOpcaoDia(id, dia, texto, token) {
+  texto = String(texto || '').replace(/;/g, ',').trim();
+  return mudar_(() => {
+    const t = lerTarefas_().find(x => x.id === id);
+    if (!t) throw new Error('Tarefa não encontrada: ' + id);
+    registrar_(id, dia, TIPO.ESCOLHA, { opcao: texto, quem: ehAdm_(token) ? 'ADM' : 'Funcionário', t });
+    if (!texto || splitLista_(t.opcoes).some(o => o.toLowerCase() === texto.toLowerCase())) return;
+    const sh = aba_(ABA.TAREFAS);
+    const cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const col = cab.indexOf('Opções') + 1;
+    const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]));
+    const linha = ids.indexOf(id) + 2;
+    if (col > 0 && linha > 1) sh.getRange(linha, col).setNumberFormat('@').setValue(splitLista_(t.opcoes).concat([texto]).join('; '));
+  }, dia, token);
 }
 
 /** "complemento:B01" (sem "=", para a planilha não achar que é fórmula) */
