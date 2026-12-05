@@ -115,7 +115,7 @@
   .cartao.arrastando { opacity:.45; }
   .cartao.alvo-solta { outline:3px dashed #7c3aed; outline-offset:2px; }
   .cartao.solta-antes { box-shadow:0 -5px 0 0 #2563eb; } .cartao.solta-depois { box-shadow:0 5px 0 0 #2563eb; }
-  .estr { white-space:nowrap; } .estr.toca { cursor:pointer; padding:2px 4px; margin:-2px 0; border-radius:8px; background:rgba(255,255,255,.55); }
+  .estr { white-space:nowrap; color:#b45309; } .estr.toca { cursor:pointer; padding:2px 4px; margin:-2px 0; border-radius:8px; background:rgba(255,255,255,.55); }
   body.adm .cartao { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .escolha-dia button { border:1px solid #eab308; background:#fff; color:#5b4600; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:700; margin-left:6px; }
   .item.ok { background:#dcfce7; border-color:transparent; }
@@ -337,7 +337,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 16h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 16h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -681,8 +681,8 @@ function secao(id, titulo, n, conteudo) {
     '<summary><span>' + titulo + ' (' + n + ')</span><span class="seta-sec"></span></summary>' + conteudo + '</details>';
 }
 
-/** Estrelas valem de 1 para cima (sem estrela gravada = 1). */
-function estr(t) { return Math.max(1, Math.round(Number(t && t.prioridade)) || 0); }
+/** Estrelas: 0 (só o contorno ☆) para cima. */
+function estr(t) { return Math.max(0, Math.round(Number(t && t.prioridade)) || 0); }
 /** Mesma "competição": mais estrelas primeiro; empate = a ordem arrastada (coluna Ordem); depois o nome. */
 function ordenarIrmas(a, b) { return estr(b) - estr(a) || (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome); }
 function ordenar(a, b) {
@@ -1335,7 +1335,7 @@ function mais(id) {
   }
   if (S.dados.adm) h += '<label class="c">⭐ Estrelas (prioridade)</label><div class="estrelas">' +
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',-1)" aria-label="Tirar uma estrela">−</button>' +
-    '<span id="nEstrelas">' + estrelasTxt(estr(t)) + '</span>' +
+    '<span id="nEstrelas">' + (estrelasTxt(estr(t)) || '☆ sem estrela') + '</span>' +
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',1)" aria-label="Pôr uma estrela">＋</button></div>';
   if (S.dados.adm && t.mae) h += '<label class="c">⬆ Subtarefa de ' + esc(t.maeNome) + '</label><button class="btn sec" onclick="fechar();soltarDaMae(' + js(id) + ')">Tirar da tarefa mãe</button>';
   if (S.dados.adm) h += '<p class="tags">Dica: segure o dedo numa tarefa e arraste para cima de outra para ela virar subtarefa.</p>';
@@ -1949,19 +1949,19 @@ function tornarFilha(id, maeId) {
 /** ADM: troca as estrelas da tarefa na hora (só redesenha a lista) e grava em segundo plano. */
 function definirEstrelas(id, passo) {
   const t = item(id); if (!t) return;
-  t.prioridade = Math.max(1, estr(t) + passo);
-  const el = document.getElementById('nEstrelas'); if (el) el.textContent = estrelasTxt(t.prioridade);
+  t.prioridade = Math.max(0, estr(t) + passo);
+  const el = document.getElementById('nEstrelas'); if (el) el.textContent = estrelasTxt(t.prioridade) || '☆ sem estrela';
   agendarEstrela(id);
 }
 /** Até 3 estrelas desenhadas; acima disso, 3 estrelas e o número (ex.: ⭐⭐⭐ 5). */
 function seloEstrelas(t) {
-  return '<span class="estr' + (S.dados.adm ? ' toca' : '') + '"' + (S.dados.adm ? ' onclick="event.stopPropagation();maisEstrela(' + js(t.id) + ')" title="Tocar = mais uma estrela"' : '') + '>' + estrelasTxt(estr(t)).trim() + '</span> ';
+  return '<span class="estr' + (S.dados.adm ? ' toca' : '') + '"' + (S.dados.adm ? ' onclick="event.stopPropagation();maisEstrela(' + js(t.id) + ')" title="Tocar = mais uma estrela"' : '') + '>' + (estrelasTxt(estr(t)).trim() || '☆') + '</span> ';
 }
 /** ADM: tocar na estrela do cartão soma uma; a lista se reorganiza logo depois e grava em segundo plano. */
 function maisEstrela(id) {
   const t = item(id); if (!t) return;
   t.prioridade = estr(t) + 1;
-  document.querySelectorAll('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] > .topo-c .estr').forEach(e => { e.textContent = estrelasTxt(t.prioridade).trim(); });
+  document.querySelectorAll('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] > .topo-c .estr').forEach(e => { e.textContent = estrelasTxt(t.prioridade).trim() || '☆'; });
   agendarEstrela(id);
 }
 function agendarEstrela(id) {
