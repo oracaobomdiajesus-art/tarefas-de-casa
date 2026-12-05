@@ -100,7 +100,12 @@
   /* cor da tarefa conforme o turno: manhã na família do amarelo, tarde laranja, noite na família do azul */
   .cartao.t-manha { background:#fff6cc; border-color:#efd36b; } .cartao.t-tarde { background:#ffeedd; border-color:#f5c193; }
   .cartao.t-noite { background:#e1eeff; border-color:#9fc4ef; } .cartao.t-faxina { background:#e3f9f4; border-color:#9fe3d5; }
-  .filha.t-manha { background:#ffeca6; } .filha.t-tarde { background:#ffe0c2; } .filha.t-noite { background:#cce1ff; } .filha.t-faxina { background:#c9f3ea; }
+  .cartao.mae.t-manha { background:#ffe28a; border-color:#e0b93a; } .cartao.mae.t-tarde { background:#ffd2a8; border-color:#e9a25f; }
+  .cartao.mae.t-noite { background:#b9d6ff; border-color:#7aa9e3; } .cartao.mae.t-faxina { background:#b2ecdf; border-color:#6fd0bb; }
+  .filha.t-manha { background:#fffbea; } .filha.t-tarde { background:#fff6ee; } .filha.t-noite { background:#f1f7ff; } .filha.t-faxina { background:#f0fcf9; }
+  .confete { position:fixed; width:8px; height:12px; border-radius:2px; pointer-events:none; z-index:9999; will-change:transform,opacity; animation:confete 1.1s ease-out forwards; }
+  @keyframes confete { 0% { transform:translate(0,0) rotate(0); opacity:1; } 100% { transform:translate(var(--dx),var(--dy)) rotate(var(--r)); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .confete { display:none; } }
   .filha.cartao { border-left-color:#7c3aed; }
   .selo-trava { font-weight:700; font-size:13px; padding:5px 9px; border-radius:10px; background:#ede9fe; color:#5b21b6; white-space:nowrap; align-self:center; }
   .escolha-dia { cursor:pointer; }
@@ -328,7 +333,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 14h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 15h20'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -837,7 +842,7 @@ function complementoTxt(t) {
 
 function cartao(t, filhas, filha) {
   const eh = estadoHora(t);
-  const partes = [t.tags.join(' · '), t.esperado > 1 ? (t.feitos + '/' + t.esperado + ' hoje') : '',
+  const partes = [t.esperado > 1 ? (t.feitos + '/' + t.esperado + ' hoje') : '',
     t.semana.meta ? 'OK ' + t.semana.ok + '/' + t.semana.meta + ' na semana' : ''].filter(Boolean);
   let extra = '';
   if (t.opcoes && t.opcoes.modo === 'escolha') extra += '<div class="obs escolha-dia" onclick="escolherDoDia(' + js(t.id) + ')">📌 ' +
@@ -860,7 +865,7 @@ function cartao(t, filhas, filha) {
   bt.push('<button onclick="mais(' + js(t.id) + ')" aria-label="Mais opções">⋯</button>');
   const hora = eh ? '<span class="pilula h-' + eh.cls + '">🕒 ' + (ehLimite(t) ? 'até ' : '') + eh.h + (t.adiadoAte ? ' · ⏸ adiada' : '') + (eh.txt ? ' · ' + eh.txt : '') + '</span>' : '';
   const turno = { 'Manhã': ' t-manha', 'Tarde': ' t-tarde', 'Noite': ' t-noite', 'Faxina': ' t-faxina' }[t.faxina ? 'Faxina' : t.folha] || '';
-  return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + turno + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
+  return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + turno + (filhas.length ? ' mae' : '') + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
     '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) +
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
@@ -1082,6 +1087,20 @@ function marcarLinha(id, acao) {
       (S.maeAuto && S.maeAuto[id] ? '' : S.modoSelecao ? botaoDesfSel(id) : '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>');
   });
   (S.otim = S.otim || {})[id] = acao;
+  if (acao === 'feita') festa(document.querySelector(sel));
+}
+/** Festinha ao marcar feita: confetes de CSS puro, sem baixar nada; somem sozinhos em ~1s. */
+function festa(el) {
+  const agora = Date.now(); if (agora - (S.ultFesta || 0) < 400) return; S.ultFesta = agora;
+  const r = el ? el.getBoundingClientRect() : { right: innerWidth / 2, top: innerHeight / 2, height: 0 };
+  const x = Math.min(r.right - 40, innerWidth - 30), y = r.top + r.height / 2;
+  const cores = ['#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+  for (let i = 0; i < 22; i++) {
+    const c = document.createElement('i'); c.className = 'confete';
+    const ang = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 90;
+    c.style.cssText = 'left:' + x + 'px;top:' + y + 'px;background:' + cores[i % cores.length] + ';--dx:' + Math.round(Math.cos(ang) * dist) + 'px;--dy:' + Math.round(Math.sin(ang) * dist + 60) + 'px;--r:' + Math.round(Math.random() * 720 - 360) + 'deg';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 1200);
+  }
 }
 /** Botão "↩ Desfazer" do modo Selecionar várias: só escolhe (ou tira) a tarefa da lista de desfazer. */
 function botaoDesfSel(id) {
