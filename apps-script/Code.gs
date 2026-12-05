@@ -448,7 +448,7 @@ function itemDia_(c, t, dia, e, r) {
     adiadoAte: ultAdiado && ultAdiado.carimbo > ultFeito ? ultAdiado.ate.slice(11) : '',
     tipo: t.tipo, soFolga: soFolga_(t), flex: flex_(t), fimPeriodo: flex_(t) && !surDemanda_(t) ? periodo_(t, dia)[1] : '', faxina: t.folha === 'Faxina', reforco: !!t.reforcoDe, posicao: t.posicao,
     podeAdiar: podeAdiarFlex_(c, t, dia),
-    nSubs: c.subs[t.id].length, temSubsPalco: c.subs[t.id].some(s => s.posicao === 'Palco'), materiais: materiais_(c, t),
+    nSubs: c.subs[t.id].length, filhasPorEscolha: c.subs[t.id].some(s => !!condEscolha_(s)), temSubsPalco: c.subs[t.id].some(s => s.posicao === 'Palco'), materiais: materiais_(c, t),
     obs: t.obs,
     temFotos: !!(t.fotoAntes || t.fotoDepois), temVideo: !!t.video, temPassos: !!t.passos, temDescricao: !!t.descricao,
     subs: c.subs[t.id].map(s => ({ id: s.id, nome: s.nome, tempo: tempo_(c, s).valor, posicao: s.posicao })),
@@ -1597,6 +1597,8 @@ function esperado_(c, t, dia) {
   if (visivel_(c, t)) {
     if (t.mae && !t.freq) {
       e = esperado_(c, c.byId[t.mae], dia) > 0 ? Math.max(1, horariosDia_(c, t, dia).length) : 0;
+      const cond = condEscolha_(t); // subtarefa "se escolher: X": só entra no dia em que X foi escolhido na mãe
+      if (e && cond && !escolhaDoDia_(c, t.mae, dia).some(o => o.toLowerCase() === cond.toLowerCase())) e = 0;
     } else if (!flex_(t) && agendadaBase_(t, dia, c.cfg.folgaRef)) {
       e = Math.max(horariosDia_(c, t, dia).length, t.vezes);
     }
@@ -1923,6 +1925,7 @@ function materiais_(c, t) {
 
 /** Menu suspenso com memória: 1 dia / 1 semana / 1 mês / Ciclo. */
 function opcoesInfo_(c, t, dia) {
+  if (condEscolha_(t)) return null;
   const mem = String(t.memoria || 'Ciclo').toLowerCase();
   if (mem.indexOf('escolher') === 0) return opcoesEscolhaDia_(c, t, dia);
   const lista = splitLista_(t.opcoes);
@@ -1960,6 +1963,16 @@ function opcoesEscolhaDia_(c, t, dia) {
   const doDia = regs.filter(r => r.data === dia);
   const escolhida = (doDia.filter(r => r.tipo === TIPO.ESCOLHA).pop() || doDia.pop() || {}).opcao || '';
   return { modo: 'escolha', lista: lista.map(o => ({ nome: o, feitaEm: '' })), sugestao: escolhida, escolhida, hoje: escolhida };
+}
+
+/** Subtarefa ligada a uma escolha da mãe: coluna Opções = "se escolher: Lessy". Devolve "Lessy" ou ''. */
+function condEscolha_(t) { const m = /^\s*se escolher\s*:\s*(.+)$/i.exec(String((t && t.opcoes) || '')); return m ? m[1].trim() : ''; }
+/** O que foi escolhido na tarefa no dia (lista de partes; vazia se ainda não escolheu). */
+function escolhaDoDia_(c, id, dia) {
+  const k = 'esc|' + id + '|' + dia;
+  if (k in c.memo) return c.memo[k];
+  const doDia = c.regs.filter(r => r.id === id && r.data === dia && r.tipo === TIPO.ESCOLHA && r.opcao);
+  return (c.memo[k] = doDia.length ? partesOpcao_(doDia[doDia.length - 1].opcao) : []);
 }
 
 /** Várias opções escolhidas no mesmo dia ficam juntas num texto só, separadas por " + ". */
