@@ -333,7 +333,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 15h20'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 15h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -547,7 +547,7 @@ function telaHoje() {
   const grupos = {};
   pend.forEach(t => {
     if (t.mae && palcoDe[t.mae] && palcoDe[t.mae].includes(t)) return;
-    const g = t.faxina ? 'Faxina' : (t.folha || 'Outras');
+    const g = t.faxina ? 'Faxina' : (turnoDe(t) || 'Outras');
     (grupos[g] = grupos[g] || []).push(t);
   });
 
@@ -726,7 +726,13 @@ function desativarDoPainel(id) {
 function marcadasParaBaixo() { return !!(S.dados && S.dados.regras && S.dados.regras.marcadasParaBaixo); }
 function limiteAtivo() { return !(S.dados && S.dados.regras && S.dados.regras.usarLimite === false); }
 /** Tarefa sem horário: manhã e tarde vão até o limite da tarde; noite até o limite da noite. */
-function limitePadrao(t) { const l = S.dados.limites || {}; return t.folha === 'Noite' ? (l['Noite'] || '21:15') : (l['Tarde'] || '16:00'); }
+/** No sábado, só estas tarefas (e as filhas delas) ficam à noite; as outras da noite passam pro turno da tarde. */
+const NOITE_NO_SABADO = ['R051', 'R016', 'R058']; // Dormir, Encerrar cozinha, Jantar
+function turnoDe(t) {
+  if (t.folha !== 'Noite' || !S.dados || new Date(S.dados.dia + 'T12:00').getDay() !== 6) return t.folha;
+  return NOITE_NO_SABADO.includes(t.id) || NOITE_NO_SABADO.includes(t.mae) ? 'Noite' : 'Tarde';
+}
+function limitePadrao(t) { const l = S.dados.limites || {}; return turnoDe(t) === 'Noite' ? (l['Noite'] || '21:15') : (l['Tarde'] || '16:00'); }
 function ehLimite(t) { return !t.adiadoAte && !t.horarios[t.feitos]; }
 function agoraMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 function minDe(h) { const p = String(h).split(':').map(Number); return p[0] * 60 + (p[1] || 0); }
@@ -864,7 +870,7 @@ function cartao(t, filhas, filha) {
   if (!t.temSubsPalco) bt.push('<button onclick="iniciar(' + js(t.id) + ')">▶ Iniciar</button>');
   bt.push('<button onclick="mais(' + js(t.id) + ')" aria-label="Mais opções">⋯</button>');
   const hora = eh ? '<span class="pilula h-' + eh.cls + '">🕒 ' + (ehLimite(t) ? 'até ' : '') + eh.h + (t.adiadoAte ? ' · ⏸ adiada' : '') + (eh.txt ? ' · ' + eh.txt : '') + '</span>' : '';
-  const turno = { 'Manhã': ' t-manha', 'Tarde': ' t-tarde', 'Noite': ' t-noite', 'Faxina': ' t-faxina' }[t.faxina ? 'Faxina' : t.folha] || '';
+  const turno = { 'Manhã': ' t-manha', 'Tarde': ' t-tarde', 'Noite': ' t-noite', 'Faxina': ' t-faxina' }[t.faxina ? 'Faxina' : turnoDe(t)] || '';
   return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + turno + (filhas.length ? ' mae' : '') + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
     '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + (t.prioridade ? '⭐'.repeat(t.prioridade) + ' ' : '') + esc(t.nome) +
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
