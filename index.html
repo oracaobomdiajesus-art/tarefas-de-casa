@@ -114,6 +114,8 @@
   .fantasma { position:fixed; z-index:60; pointer-events:none; background:#7c3aed; color:#fff; font-weight:700; font-size:14px; padding:8px 12px; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:70vw; }
   .cartao.arrastando { opacity:.45; }
   .cartao.alvo-solta { outline:3px dashed #7c3aed; outline-offset:2px; }
+  .cartao.solta-antes { box-shadow:0 -5px 0 0 #2563eb; } .cartao.solta-depois { box-shadow:0 5px 0 0 #2563eb; }
+  .estr { white-space:nowrap; } .estr.toca { cursor:pointer; padding:2px 4px; margin:-2px 0; border-radius:8px; background:rgba(255,255,255,.55); }
   body.adm .cartao { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   .escolha-dia button { border:1px solid #eab308; background:#fff; color:#5b4600; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:700; margin-left:6px; }
   .item.ok { background:#dcfce7; border-color:transparent; }
@@ -305,7 +307,7 @@
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
     'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
-    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade'];
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar'];
   function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
@@ -335,7 +337,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 16h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 16h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -679,11 +681,15 @@ function secao(id, titulo, n, conteudo) {
     '<summary><span>' + titulo + ' (' + n + ')</span><span class="seta-sec"></span></summary>' + conteudo + '</details>';
 }
 
+/** Estrelas valem de 1 para cima (sem estrela gravada = 1). */
+function estr(t) { return Math.max(1, Math.round(Number(t && t.prioridade)) || 0); }
+/** Mesma "competição": mais estrelas primeiro; empate = a ordem arrastada (coluna Ordem); depois o nome. */
+function ordenarIrmas(a, b) { return estr(b) - estr(a) || (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome); }
 function ordenar(a, b) {
   // marcada agora não tem mais "próximo horário": usa o horário que tinha, para não descer na lista
   const hr = t => horaAtual(t) || t.horarios[Math.max(0, t.feitos - 1)] || limitePadrao(t) || '99:99';
   const ha = hr(a), hb = hr(b);
-  return ha.localeCompare(hb) || (b.prioridade - a.prioridade) || a.nome.localeCompare(b.nome);
+  return ha.localeCompare(hb) || ordenarIrmas(a, b);
 }
 
 function atraso(t) {
@@ -876,11 +882,11 @@ function cartao(t, filhas, filha) {
   const turno = { 'Manhã': ' t-manha', 'Tarde': ' t-tarde', 'Noite': ' t-noite', 'Faxina': ' t-faxina' }[t.faxina ? 'Tarde' : turnoDe(t)] || '';
   const fax = t.faxina && !filha ? ' t-fax' : '';
   return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + turno + fax + (filhas.length ? ' mae' : '') + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
-    '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + estrelasTxt(t.prioridade) + esc(t.nome) +
+    '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + seloEstrelas(t) + esc(t.nome) +
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
     botoesRapidos(t) + '</div>' +
-    (filhas.length ? '<div class="filhas">' + filhas.sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
+    (filhas.length ? '<div class="filhas">' + filhas.sort(ordenarIrmas).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
 }
 
 /**
@@ -1329,7 +1335,7 @@ function mais(id) {
   }
   if (S.dados.adm) h += '<label class="c">⭐ Estrelas (prioridade)</label><div class="estrelas">' +
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',-1)" aria-label="Tirar uma estrela">−</button>' +
-    '<span id="nEstrelas">' + (estrelasTxt(t.prioridade) || 'Sem estrela') + '</span>' +
+    '<span id="nEstrelas">' + estrelasTxt(estr(t)) + '</span>' +
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',1)" aria-label="Pôr uma estrela">＋</button></div>';
   if (S.dados.adm && t.mae) h += '<label class="c">⬆ Subtarefa de ' + esc(t.maeNome) + '</label><button class="btn sec" onclick="fechar();soltarDaMae(' + js(id) + ')">Tirar da tarefa mãe</button>';
   if (S.dados.adm) h += '<p class="tags">Dica: segure o dedo numa tarefa e arraste para cima de outra para ela virar subtarefa.</p>';
@@ -1869,7 +1875,18 @@ function arrastarMove(x, y) {
   const el = document.elementFromPoint(x, y);
   const c = el && el.closest && el.closest('.cartao[data-id]');
   const novo = c && c.dataset.id !== ARR.src ? c : null;
-  if (ARR.alvo !== novo) { if (ARR.alvo) ARR.alvo.classList.remove('alvo-solta'); if (novo) novo.classList.add('alvo-solta'); ARR.alvo = novo; }
+  // Zona: borda de cima do cartão = soltar ANTES; borda de baixo (cartão sem filhas) = DEPOIS; meio = vira subtarefa.
+  let zona = '';
+  if (novo) {
+    const topo = novo.querySelector(':scope > .topo-c') || novo, rr = topo.getBoundingClientRect(), fx = Math.max(18, rr.height * 0.3);
+    const temFilhas = !!novo.querySelector(':scope > .filhas');
+    zona = y < rr.top + fx ? 'antes' : (!temFilhas && y > rr.bottom - fx) ? 'depois' : 'filha';
+  }
+  if (ARR.alvo !== novo || ARR.zona !== zona) {
+    if (ARR.alvo) ARR.alvo.classList.remove('alvo-solta', 'solta-antes', 'solta-depois');
+    if (novo) novo.classList.add(zona === 'filha' ? 'alvo-solta' : 'solta-' + zona);
+    ARR.alvo = novo; ARR.zona = zona;
+  }
   if (y < 120) window.scrollBy(0, -12); else if (y > window.innerHeight - 60) window.scrollBy(0, 12); // rola perto da borda
   return true;
 }
@@ -1878,9 +1895,12 @@ function arrastarFim() {
   if (!ARR.src) return;
   const src = ARR.src, alvo = ARR.alvo ? ARR.alvo.dataset.id : '';
   if (ARR.fantasma) ARR.fantasma.remove();
-  document.querySelectorAll('.arrastando, .alvo-solta').forEach(e => e.classList.remove('arrastando', 'alvo-solta'));
-  ARR.src = null; ARR.alvo = null; ARR.fantasma = null;
-  if (alvo) tornarFilha(src, alvo);
+  const zona = ARR.zona;
+  document.querySelectorAll('.arrastando, .alvo-solta, .solta-antes, .solta-depois').forEach(e => e.classList.remove('arrastando', 'alvo-solta', 'solta-antes', 'solta-depois'));
+  ARR.src = null; ARR.alvo = null; ARR.fantasma = null; ARR.zona = '';
+  if (!alvo) return;
+  if (zona === 'antes' || zona === 'depois') mudarDeLugar(src, alvo, zona === 'depois');
+  else tornarFilha(src, alvo);
 }
 document.addEventListener('touchstart', e => { if (e.touches.length === 1) arrastarInicio(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true });
 document.addEventListener('touchmove', e => { if (arrastarMove(e.touches[0].clientX, e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
@@ -1890,6 +1910,32 @@ document.addEventListener('mousedown', e => { if (e.button === 0) arrastarInicio
 document.addEventListener('mousemove', e => { if (arrastarMove(e.clientX, e.clientY)) e.preventDefault(); });
 document.addEventListener('mouseup', arrastarFim);
 document.addEventListener('contextmenu', e => { if (ARR.src || ARR.timer) e.preventDefault(); });
+/**
+ * ADM: soltar ENTRE duas tarefas muda o lugar. Só entre "irmãs": subtarefa com subtarefa da mesma mãe;
+ * mãe/tarefa solo com mãe/tarefa solo do mesmo turno. Para ficar onde foi solta, a tarefa pega as estrelas
+ * da vizinha de cima (ou da de baixo, se foi pro topo) e as irmãs são renumeradas na coluna Ordem.
+ */
+function mudarDeLugar(id, alvoId, depois) {
+  const t = item(id), a = item(alvoId);
+  if (!t || !a || id === alvoId) return;
+  const cardA = document.querySelector('.cartao[data-id="' + (window.CSS && CSS.escape ? CSS.escape(alvoId) : alvoId) + '"]');
+  const caixa = cardA && cardA.parentElement;
+  if ((t.mae || '') !== (a.mae || '')) return toast(t.mae ? 'Subtarefa só muda de lugar entre as subtarefas da mesma mãe.' : 'Para virar subtarefa, solte no meio da tarefa.');
+  const grupo = x => x.faxina ? 'Tarde' : turnoDe(x);
+  if (!t.mae && grupo(t) !== grupo(a)) return toast('Só dá para mudar de lugar dentro do mesmo turno.');
+  const irmas = [...caixa.querySelectorAll(':scope > .cartao[data-id]')].map(e => item(e.dataset.id)).filter(x => x && (t.mae || grupo(x) === grupo(t)));
+  if (!irmas.some(x => x.id === id)) return toast('Só dá para mudar de lugar dentro do mesmo turno.');
+  const lista = irmas.filter(x => x.id !== id);
+  const pos = lista.findIndex(x => x.id === alvoId) + (depois ? 1 : 0);
+  lista.splice(pos, 0, t);
+  const viz = lista[pos - 1] || lista[pos + 1];
+  if (viz) t.prioridade = estr(viz);
+  const mud = [];
+  lista.forEach((x, i) => { const o = (i + 1) * 10; if (Number(x.ordem) !== o || x === t) { x.ordem = o; mud.push({ id: x.id, ordem: o, prioridade: x === t ? estr(t) : null }); } });
+  telaHoje();
+  salvarFundo('reordenar', [mud, S.token]);
+  toast('↕️ Mudou de lugar');
+}
 function tornarFilha(id, maeId) {
   const t = item(id); let m = item(maeId);
   if (!t || !m) return;
@@ -1903,12 +1949,30 @@ function tornarFilha(id, maeId) {
 /** ADM: troca as estrelas da tarefa na hora (só redesenha a lista) e grava em segundo plano. */
 function definirEstrelas(id, passo) {
   const t = item(id); if (!t) return;
-  t.prioridade = Math.max(0, (Number(t.prioridade) || 0) + passo);
-  const el = document.getElementById('nEstrelas'); if (el) el.textContent = estrelasTxt(t.prioridade) || 'Sem estrela';
-  clearTimeout(S.tmEstrela);
-  S.tmEstrela = setTimeout(() => { telaHoje(); salvarFundo('definirPrioridade', [id, t.prioridade, S.token]); }, 700);
+  t.prioridade = Math.max(1, estr(t) + passo);
+  const el = document.getElementById('nEstrelas'); if (el) el.textContent = estrelasTxt(t.prioridade);
+  agendarEstrela(id);
 }
 /** Até 3 estrelas desenhadas; acima disso, 3 estrelas e o número (ex.: ⭐⭐⭐ 5). */
+function seloEstrelas(t) {
+  return '<span class="estr' + (S.dados.adm ? ' toca' : '') + '"' + (S.dados.adm ? ' onclick="event.stopPropagation();maisEstrela(' + js(t.id) + ')" title="Tocar = mais uma estrela"' : '') + '>' + estrelasTxt(estr(t)).trim() + '</span> ';
+}
+/** ADM: tocar na estrela do cartão soma uma; a lista se reorganiza logo depois e grava em segundo plano. */
+function maisEstrela(id) {
+  const t = item(id); if (!t) return;
+  t.prioridade = estr(t) + 1;
+  document.querySelectorAll('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] > .topo-c .estr').forEach(e => { e.textContent = estrelasTxt(t.prioridade).trim(); });
+  agendarEstrela(id);
+}
+function agendarEstrela(id) {
+  S.estrPend = S.estrPend || {}; S.estrPend[id] = 1;
+  clearTimeout(S.tmEstrela);
+  S.tmEstrela = setTimeout(() => {
+    const ids = Object.keys(S.estrPend); S.estrPend = {};
+    telaHoje();
+    ids.forEach(i => { const x = item(i); if (x) salvarFundo('definirPrioridade', [i, estr(x), S.token]); });
+  }, 900);
+}
 function estrelasTxt(n) { n = Number(n) || 0; return n <= 0 ? '' : n <= 3 ? '⭐'.repeat(n) + ' ' : '⭐⭐⭐ ' + n + ' '; }
 function soltarDaMae(id) {
   const t = item(id); if (!t) return;

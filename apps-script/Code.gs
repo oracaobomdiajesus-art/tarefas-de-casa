@@ -1031,6 +1031,23 @@ function definirPrioridade(id, n, token) {
   return { ok: true };
 }
 
+/** ADM: arrastar para mudar o lugar. Recebe [{id, ordem, prioridade|null}] e grava de uma vez. */
+function reordenar(lista, token) {
+  exigirAdm_(token);
+  const sh = aba_(ABA.TAREFAS);
+  const cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  const col = k => cab.indexOf(CAMPOS.find(c => c[0] === k)[1]) + 1;
+  const cOrd = col('ordem'), cPri = col('prioridade');
+  const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]));
+  (lista || []).forEach(x => {
+    const linha = ids.indexOf(String(x.id)) + 2;
+    if (linha < 2) return;
+    sh.getRange(linha, cOrd).setValue(Math.round(Number(x.ordem)) || 0);
+    if (x.prioridade !== null && x.prioridade !== undefined) sh.getRange(linha, cPri).setValue(Math.max(0, Math.round(Number(x.prioridade)) || 0));
+  });
+  return { ok: true };
+}
+
 function definirMae(id, maeId, dia, token) {
   exigirAdm_(token);
   maeId = String(maeId || '');
@@ -2293,7 +2310,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar,
 };
 
 function doPost(e) {
