@@ -65,7 +65,7 @@ const CONFIG_PADRAO = [
   ['Mãe só conclui com as filhas', 'TRUE', 'Se ligado, a tarefa mãe só conclui quando cada subtarefa for marcada. Desligado: marcar a mãe marca todas as subtarefas do dia juntas.'],
   ['Marcadas vão para o fim da lista', 'FALSE', 'Se ligado, tarefa marcada (feita, não feita ou dispensada) sai da lista e vai para as seções de baixo. Desligado: a linha só muda de cor e fica no lugar.'],
   ['Dispensadas vão para o fim da lista', 'TRUE', 'Se ligado, tarefa dispensada sai da lista do dia e vai para a seção Dispensadas, lá embaixo (vale mesmo com "Marcadas vão para o fim da lista" desligada).'],
-  ['Mostrar dispensadas ao funcionário', 'FALSE', 'Se desligado, só o ADM vê a seção Dispensadas; para o funcionário a tarefa dispensada some da tela.'],
+  ['Mostrar dispensadas ao funcionário', 'TRUE', 'Se desligado, só o ADM vê a seção Dispensadas; para o funcionário a tarefa dispensada some da tela.'],
   ['Fechar dia automaticamente', 'TRUE', 'Se ligado, ao abrir o app depois da virada do dia, tudo que ficou sem nenhuma marcação no dia anterior vira "não feita" sozinho. Vale pro dia inteiro, não depende de horário (tem mais prioridade que o horário individual).'],
 ];
 
@@ -1017,6 +1017,41 @@ function definirAtiva(id, ativa, token) {
   lock.waitLock(15000);
   try { escreverCampo_(id, 'ativa', ativa === true || ativa === 'true'); } finally { lock.releaseLock(); }
   return getProgramacao(token);
+}
+/**
+ * ADM: faz a tarefa virar subtarefa (Palco) de outra, arrastando na tela Hoje. maeId vazio = solta da mãe.
+ * Ao soltar, a tarefa que só acompanhava a mãe (sem frequência própria) herda a frequência e o turno dela,
+ * para não sumir da rotina.
+ */
+function definirMae(id, maeId, dia, token) {
+  exigirAdm_(token);
+  maeId = String(maeId || '');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const tarefas = lerTarefas_();
+    const t = tarefas.find(x => x.id === id);
+    if (!t) throw new Error('Tarefa não encontrada.');
+    if (maeId) {
+      const m = tarefas.find(x => x.id === maeId);
+      if (!m) throw new Error('Tarefa mãe não encontrada.');
+      if (maeId === id) throw new Error('A tarefa não pode ser filha dela mesma.');
+      if (m.mae) throw new Error('"' + m.nome + '" já é subtarefa; escolha a tarefa mãe dela.');
+      if (tarefas.some(x => x.mae === id && x.ativa)) throw new Error('"' + t.nome + '" tem subtarefas; não pode virar filha.');
+      escreverCampo_(id, 'mae', maeId);
+      escreverCampo_(id, 'posicao', 'Palco');
+    } else if (t.mae) {
+      const m = tarefas.find(x => x.id === t.mae);
+      if (m && !t.freq) {
+        escreverCampo_(id, 'freq', m.freq);
+        if (!t.folha) escreverCampo_(id, 'folha', m.folha);
+        if (m.dias) escreverCampo_(id, 'dias', m.dias);
+      }
+      escreverCampo_(id, 'mae', '');
+      escreverCampo_(id, 'posicao', '');
+    }
+  } finally { lock.releaseLock(); }
+  return getDados(dia, token);
 }
 function salvarTarefa(o, token) {
   exigirAdm_(token);
@@ -2139,7 +2174,7 @@ function lerConfig_() {
     sobraSabado: String(m['Sobra do sábado vai pro domingo'] === undefined ? 'TRUE' : m['Sobra do sábado vai pro domingo']).toUpperCase() !== 'FALSE',
     marcadasParaBaixo: String(m['Marcadas vão para o fim da lista'] || 'FALSE').toUpperCase() === 'TRUE',
     dispFim: String(m['Dispensadas vão para o fim da lista'] || 'TRUE').toUpperCase() !== 'FALSE',
-    dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'FALSE').toUpperCase() === 'TRUE',
+    dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'TRUE').toUpperCase() !== 'FALSE',
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }
@@ -2249,7 +2284,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae,
 };
 
 function doPost(e) {
