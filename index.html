@@ -346,7 +346,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 18h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '05/12 18h55'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -694,7 +694,7 @@ function presaMae() {
   const lim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topo-mae')) || 0;
   document.querySelectorAll('.mae-fixa').forEach(el => {
     const card = el.closest('.cartao'), topo = card && card.querySelector(':scope > .topo-c');
-    const presa = !!topo && topo.getBoundingClientRect().bottom < lim + 4;
+    const presa = !!topo && topo.getBoundingClientRect().top < lim + 12;
     if (presa !== el.classList.contains('presa')) {
       el.classList.toggle('presa', presa);
       if (presa) el.firstChild.style.background = getComputedStyle(card).backgroundColor;
