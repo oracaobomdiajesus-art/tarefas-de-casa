@@ -115,6 +115,7 @@
   .cartao.arrastando { opacity:.45; }
   .cartao.alvo-solta { outline:3px dashed #7c3aed; outline-offset:2px; }
   .cartao.solta-antes { box-shadow:0 -5px 0 0 #2563eb; } .cartao.solta-depois { box-shadow:0 5px 0 0 #2563eb; }
+  .de-mae { font-size:12px; font-weight:600; color:#7c3aed; margin-top:2px; }
   .partes { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
   .parte { border:1.5px solid #94a3b8; background:#fff; color:#334155; border-radius:99px; padding:5px 13px; font-weight:700; font-size:14px; }
   .parte.ok { background:#16a34a; border-color:#16a34a; color:#fff; }
@@ -347,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '06/12 10h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '06/12 10h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -638,7 +639,7 @@ function telaHoje() {
     (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
   if (soNao.length) {
     h += secao('naofeitas', '✕ Não feitas', soNao.length, soNao.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
       acoesItem(t) + '</div>').join(''));
   }
   // Dispensadas: seção recolhida no fim. O funcionário só vê se a regra "Mostrar dispensadas ao funcionário" estiver ligada.
@@ -646,7 +647,7 @@ function telaHoje() {
     S.fechada = S.fechada || {};
     if (!('dispensadas' in S.fechada)) S.fechada.dispensadas = true;
     h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + (famDisp(t)
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">' + (famDisp(t)
         ? '📋 ' + esc(filhasDoDia(t).map(f => f.nome).join(' · '))
         : esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · '))) + '</div>' +
       (famDisp(t) && !S.modoSelecao ? acoesItem(t).replace('desfazerLinha(', 'desfazerFamilia(') : acoesItem(t)).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
