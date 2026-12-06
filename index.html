@@ -115,6 +115,11 @@
   .cartao.arrastando { opacity:.45; }
   .cartao.alvo-solta { outline:3px dashed #7c3aed; outline-offset:2px; }
   .cartao.solta-antes { box-shadow:0 -5px 0 0 #2563eb; } .cartao.solta-depois { box-shadow:0 5px 0 0 #2563eb; }
+  .de-mae { font-size:12px; font-weight:600; color:#7c3aed; margin-top:2px; }
+  .partes { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
+  .parte { border:1.5px solid #94a3b8; background:#fff; color:#334155; border-radius:99px; padding:5px 13px; font-weight:700; font-size:14px; }
+  .parte.ok { background:#16a34a; border-color:#16a34a; color:#fff; }
+  body.dia-trancado .partes { pointer-events:none; opacity:.6; }
   .caixas-esc { display:flex; flex-direction:column; gap:6px; margin:8px 0; padding:8px 10px; background:rgba(255,255,255,.7); border-radius:10px; }
   .caixa-esc { display:flex; align-items:center; gap:10px; font-size:16px; font-weight:700; } .caixa-esc input { width:24px; height:24px; accent-color:#16a34a; } .caixa-esc.ok { color:#15803d; text-decoration:line-through; }
   .aviso.trancado { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
@@ -313,7 +318,7 @@
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
     'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
-    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia'];
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia','marcarParte'];
   function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
@@ -343,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '05/12 19h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '06/12 10h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -634,7 +639,7 @@ function telaHoje() {
     (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(t.id) + ')">✏️ Editar</button>' : '') + '</div>';
   if (soNao.length) {
     h += secao('naofeitas', '✕ Não feitas', soNao.length, soNao.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">' + esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · ')) + '</div>' +
       acoesItem(t) + '</div>').join(''));
   }
   // Dispensadas: seção recolhida no fim. O funcionário só vê se a regra "Mostrar dispensadas ao funcionário" estiver ligada.
@@ -642,7 +647,7 @@ function telaHoje() {
     S.fechada = S.fechada || {};
     if (!('dispensadas' in S.fechada)) S.fechada.dispensadas = true;
     h += secao('dispensadas', '🚫 Dispensadas', soDisp.length, soDisp.map(t =>
-      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + '</div></div><div class="tags">' + (famDisp(t)
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">' + (famDisp(t)
         ? '📋 ' + esc(filhasDoDia(t).map(f => f.nome).join(' · '))
         : esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · '))) + '</div>' +
       (famDisp(t) && !S.modoSelecao ? acoesItem(t).replace('desfazerLinha(', 'desfazerFamilia(') : acoesItem(t)).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
@@ -900,6 +905,8 @@ function cartao(t, filhas, filha) {
   else if (t.opcoes) extra += '<div class="escolha">🚿 <b>' + esc(escolhaDe(t)) + '</b> <button onclick="trocarOpcao(' + js(t.id) + ')">🔄 trocar</button></div>';
   if (caixas.length) extra += '<div class="caixas-esc">' + caixas.sort(ordenarIrmas).map(f => '<label class="caixa-esc' + (feitaTotal(f) ? ' ok' : '') + '" data-caixa="' + esc(f.id) + '"><input type="checkbox"' +
     (feitaTotal(f) ? ' checked' : '') + ' onchange="marcarCaixa(' + js(f.id) + ',this.checked)"> ' + esc(f.nome) + '</label>').join('') + '</div>';
+  if (t.partes && t.partes.length) extra += '<div class="partes">' + t.partes.map(o => { const ok = (t.partesFeitas || []).indexOf(o) >= 0;
+    return '<button class="parte' + (ok ? ' ok' : '') + '" onclick="event.stopPropagation();tocarParte(' + js(t.id) + ',' + js(o) + ')">' + (ok ? '✔ ' : '') + esc(o) + '</button>'; }).join('') + '</div>';
   const comp = complementoTxt(t);
   if (comp) extra += '<div class="escolha">🧽 <b>' + esc(comp) + '</b></div>';
   if (t.reforco) extra += '<div class="tags verm">🔁 Reforço</div>';
@@ -1029,6 +1036,36 @@ function marcarCaixa(id, on) {
   const t = item(id);
   document.querySelectorAll('.caixa-esc').forEach(l => { if (l.dataset.caixa === id) l.classList.toggle('ok', !!(t && feitaTotal(t))); });
 }
+/**
+ * Banheiro por banheiro: cada filha mostra uma bolinha por opção escolhida na mãe (ex.: Lessy, Pais).
+ * Com todas marcadas a filha fica feita; a caixinha do topo de cada banheiro fica feita quando todas as
+ * filhas têm aquele banheiro. Tudo muda na hora na tela e grava em segundo plano (Code.gs marcarParte).
+ */
+function tocarParte(id, o, on) {
+  const t = item(id); if (!t || !t.partes) return;
+  if (S.dados.trancado) return toast('🔒 Dia trancado pelo ADM.');
+  const fe = (t.partesFeitas || []).slice();
+  const novo = on === undefined ? fe.indexOf(o) < 0 : on;
+  (o === '*' ? t.partes : [o]).forEach(x => { const i = fe.indexOf(x); if (novo && i < 0) fe.push(x); if (!novo && i >= 0) fe.splice(i, 1); });
+  t.partesFeitas = fe;
+  (S.recentes = S.recentes || {})[id] = 1;
+  const acertar = (x, completa) => {
+    if (completa && !feitaTotal(x)) { aplicarLocal(x, 'feita', {}); x.feitoPorPartes = true; }
+    else if (!completa && x.feitoPorPartes) { x.feitos = Math.max(0, x.feitos - 1); (x.feitosLista || []).pop(); x.feitoPorPartes = false; delete S.otim[x.id]; }
+  };
+  S.otim = S.otim || {};
+  acertar(t, t.partes.every(p => fe.indexOf(p) >= 0));
+  const irmas = S.dados.itens.filter(x => x.mae === t.mae);
+  const comuns = irmas.filter(x => x.partes && x.partes.length);
+  irmas.filter(x => x.porEscolha).forEach(x => {
+    const op = t.partes.find(p => p.toLowerCase() === String(x.porEscolha).toLowerCase());
+    if (op) acertar(x, comuns.every(f => (f.partesFeitas || []).indexOf(op) >= 0));
+  });
+  conferirMaeLocal(id);
+  versaoAcoes++;
+  telaHoje();
+  salvarFundo('marcarParte', [id, S.dados.dia, o, novo, S.token]);
+}
 /** ADM: tranca ou destranca o dia que está na tela. */
 function trancarDia(on) {
   const fazer = () => api('trancarDia', S.dados.dia, on, S.token).then(r => { S.dados = r; gravarCache(r); telaHoje(); toast(on ? '🔒 Dia trancado' : '🔓 Dia destrancado'); });
@@ -1037,6 +1074,7 @@ function trancarDia(on) {
 }
 function clicarFeito(id) {
   const t = item(id);
+  if (t && t.partes && t.partes.length && !maeTravada(t)) return tocarParte(id, '*', true);
   if (maeTravada(t)) return toast('Marque as subtarefas: a mãe conclui automaticamente (dá para mudar em ⚙️ Regras).');
   const atrasada = t && encerrada(t);
   concluir(id, t ? escolhaDe(t) : '', atrasada);
@@ -1201,6 +1239,8 @@ function desfazerLocal(id) {
 }
 /** Desfaz uma marcação: a tarefa volta ao normal na hora e o servidor apaga o registro por trás. */
 function desfazerLinha(id) {
+  const tp = item(id);
+  if (tp && tp.partes && tp.partes.length && tp.feitoPorPartes) return tocarParte(id, '*', false);
   const chamada = desfazerLocal(id);
   if (!chamada) return;
   conferirMaeLocal(id);
