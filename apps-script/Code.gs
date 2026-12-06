@@ -17,7 +17,7 @@
 
 const ABA = { TAREFAS: 'Tarefas', REGISTROS: 'Registros', AJUSTES: 'Ajustes', HISTORICO: 'Histórico', CONFIG: 'Config' };
 const TAG_AGENDA = 'tarefasCasaApp';
-const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', OK: 'CONF_OK', X: 'CONF_X' };
+const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', PARTE: 'PARTE', OK: 'CONF_OK', X: 'CONF_X' };
 
 const CAMPOS = [
   ['id', 'ID'], ['ativa', 'Ativa'], ['mae', 'Tarefa mãe'], ['posicao', 'Posição'], ['ordem', 'Ordem'],
@@ -459,6 +459,7 @@ function itemDia_(c, t, dia, e, r) {
     adiadoAte: ultAdiado && ultAdiado.carimbo > ultFeito ? ultAdiado.ate.slice(11) : '',
     tipo: t.tipo, soFolga: soFolga_(t), flex: flex_(t), fimPeriodo: flex_(t) && !surDemanda_(t) ? periodo_(t, dia)[1] : '', faxina: t.folha === 'Faxina', reforco: !!t.reforcoDe, posicao: t.posicao,
     podeAdiar: podeAdiarFlex_(c, t, dia),
+    partes: partesDia_(c, t, dia), partesFeitas: partesFeitas_(c, t.id, dia), feitoPorPartes: r.feito.some(f => f.quem === 'PARTES'),
     porEscolha: condEscolha_(t), nSubs: c.subs[t.id].length, filhasPorEscolha: c.subs[t.id].some(s => !!condEscolha_(s)), temSubsPalco: c.subs[t.id].some(s => s.posicao === 'Palco'), materiais: materiais_(c, t),
     obs: t.obs,
     temFotos: !!(t.fotoAntes || t.fotoDepois), temVideo: !!t.video, temPassos: !!t.passos, temDescricao: !!t.descricao,
@@ -2062,6 +2063,55 @@ function escolhaDoDia_(c, id, dia) {
   return (c.memo[k] = doDia.length ? partesOpcao_(doDia[doDia.length - 1].opcao) : []);
 }
 
+/**
+ * Banheiro por banheiro (ou qualquer escolha do dia da mãe): a filha comum de uma mãe com "Escolher no dia"
+ * mostra uma bolinha para cada opção escolhida hoje (ex.: Lessy, Pais). Cada toque grava PARTE (Opção = o
+ * banheiro). Com todas marcadas, a filha fica feita sozinha; e a caixinha "se escolher: X" do topo fica
+ * feita quando todas as filhas tiverem X marcado.
+ */
+function partesDia_(c, t, dia) {
+  if (!t.mae || condEscolha_(t)) return [];
+  const mae = c.byId[t.mae];
+  if (!mae || !/escolher no dia/i.test(String(mae.memoria || ''))) return [];
+  return escolhaDoDia_(c, mae.id, dia);
+}
+function partesFeitas_(c, id, dia) {
+  const vistos = {};
+  c.regs.filter(r => r.id === id && r.data === dia && r.tipo === TIPO.PARTE && r.opcao).forEach(r => { vistos[r.opcao] = 1; });
+  return Object.keys(vistos);
+}
+function marcarParte(id, dia, opcao, marcado, token) {
+  return mudar_(() => {
+    let c = ctx_();
+    const t = c.byId[id];
+    if (!t) throw new Error('Tarefa não encontrada: ' + id);
+    const todas = partesDia_(c, t, dia);
+    const alvo = opcao === '*' ? todas : [String(opcao)];
+    const ja = partesFeitas_(c, id, dia);
+    alvo.forEach(o => {
+      if (marcado && ja.indexOf(o) < 0) registrar_(id, dia, TIPO.PARTE, { opcao: o, quem: ehAdm_(token) ? 'ADM' : 'Funcionário', t });
+      if (!marcado) apagarTodos_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && r[4] === TIPO.PARTE && String(r[5]) === o);
+    });
+    c = ctx_();
+    const feitaPor = (x, quem) => reg_(c, x.id, dia).feito.some(f => f.quem === quem);
+    const acertar = (x, completa) => {
+      const r = reg_(c, x.id, dia);
+      if (completa && !r.feito.length && !r.nao.length && !r.disp.length) registrar_(x.id, dia, TIPO.FEITO, { quem: 'PARTES', t: x });
+      else if (!completa && feitaPor(x, 'PARTES')) apagarTodos_(ABA.REGISTROS, q => String(q[2]) === x.id && dataStr_(q[1]) === dia && q[4] === TIPO.FEITO && String(q[9]) === 'PARTES');
+    };
+    const tem = (x, o) => partesFeitas_(c, x.id, dia).indexOf(o) >= 0;
+    acertar(t, todas.length > 0 && todas.every(o => tem(t, o)));
+    // Caixinhas do topo (filha "se escolher: X"): feita quando todas as filhas com bolinhas têm X.
+    const irmas = (c.subs[t.mae] || []).filter(x => esperado_(c, x, dia) > 0);
+    const comuns = irmas.filter(x => partesDia_(c, x, dia).length);
+    irmas.filter(x => condEscolha_(x)).forEach(x => {
+      const o = todas.find(p => p.toLowerCase() === condEscolha_(x).toLowerCase());
+      if (o) acertar(x, comuns.length > 0 && comuns.every(f => tem(f, o)));
+    });
+    resincronizarMae_(t.mae, dia);
+  }, dia, token);
+}
+
 /** Várias opções escolhidas no mesmo dia ficam juntas num texto só, separadas por " + ". */
 function partesOpcao_(txt) { return String(txt || '').split(' + ').map(s => s.trim()).filter(Boolean); }
 
@@ -2414,7 +2464,7 @@ const API_SITE = {
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
-  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar, trancarDia,
+  getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar, trancarDia, marcarParte,
 };
 
 function doPost(e) {
