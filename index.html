@@ -253,10 +253,10 @@
   .obs.aberta .obs-txt { max-height:none; }
   .cantos { display:flex; flex-direction:column; gap:4px; }
   .cantos .admbt { width:44px; height:34px; padding:0; font-size:16px; text-align:center; }
-  header.compacto #sub { display:none; }
-  header.compacto .seta { width:32px; height:32px; font-size:18px; }
-  header.compacto .topo { padding:6px 10px; }
-  header.compacto #titulo { font-size:15px; }
+  /* Menu ☰: fechado, o cabeçalho mostra só data, folga/trabalho, semana e clima; aberto, as abas e a legenda. */
+  header.menu-fechado nav, header.menu-fechado .legenda { display:none; }
+  header:not(.menu-fechado) #recolher { background:#2563eb; color:#fff; }
+  #recolher { font-size:20px; }
   .clicavel { cursor:pointer; }
   .parabens { border-radius:14px; padding:14px; margin-bottom:8px; background:#f3f4f6; display:flex; align-items:center; gap:14px; }
   .parabens b { font-size:30px; } .parabens span { font-size:16px; font-weight:600; }
@@ -289,7 +289,7 @@
     <button class="seta" id="ant" aria-label="Anterior">‹</button>
     <div class="centro"><div id="titulo">Carregando…</div><div id="sub"></div></div>
     <button class="seta" id="prox" aria-label="Próximo">›</button>
-    <div class="cantos"><button class="admbt" id="recolher" aria-label="Ocultar ou mostrar o cabeçalho">▴</button><button class="admbt" id="admbt" aria-label="Entrar como ADM">⚙️</button></div>
+    <div class="cantos"><button class="admbt" id="recolher" aria-label="Abrir ou fechar o menu">☰</button><button class="admbt" id="admbt" aria-label="Entrar como ADM">⚙️</button></div>
   </div>
   <nav id="nav"></nav>
   <details class="legenda"><summary>❓ Legenda dos ícones</summary><div class="corpo">
@@ -348,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '06/12 10h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '06/12 11h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -431,7 +431,7 @@ function gravarCache(r) { try { if (r && r.dia) localStorage.setItem('cacheHoje'
 /** Pinta o cabeçalho: manhã até 12:00, tarde até 18:00, noite depois. */
 function corPeriodo() {
   const m = agoraMin();
-  document.querySelector('header').className = (m < 720 ? 'p-manha' : m < 1080 ? 'p-tarde' : 'p-noite') + (lerLS('cabecalho') === 'oculto' ? ' compacto' : '');
+  document.querySelector('header').className = (m < 720 ? 'p-manha' : m < 1080 ? 'p-tarde' : 'p-noite') + (lerLS('menu') !== 'aberto' ? ' menu-fechado' : '');
 }
 function montarNav() {
   corPeriodo();
@@ -445,12 +445,10 @@ function montarNav() {
   b.className = 'admbt' + (adm ? ' on' : '');
 }
 function aplicarRecolher() {
-  const rec = lerLS('cabecalho') === 'oculto';
-  document.querySelector('header').classList.toggle('compacto', rec);
-  document.getElementById('recolher').textContent = rec ? '▾' : '▴';
+  document.querySelector('header').classList.toggle('menu-fechado', lerLS('menu') !== 'aberto');
   fixarGrupos();
 }
-document.getElementById('recolher').onclick = () => { gravarLS('cabecalho', lerLS('cabecalho') === 'oculto' ? '' : 'oculto'); aplicarRecolher(); };
+document.getElementById('recolher').onclick = () => { gravarLS('menu', lerLS('menu') === 'aberto' ? '' : 'aberto'); aplicarRecolher(); };
 document.getElementById('admbt').onclick = () => S.token ? sairAdm() : pedirSenha();
 document.getElementById('ant').onclick = () => mover(-1);
 document.getElementById('prox').onclick = () => mover(1);
@@ -465,6 +463,7 @@ function mover(n) {
 
 function irAba(a) {
   if (['conf', 'prog', 'regras'].includes(a) && !S.token) return pedirSenha(a);
+  gravarLS('menu', ''); aplicarRecolher();
   S.aba = a; montarNav(); carregar();
 }
 
