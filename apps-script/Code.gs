@@ -1734,7 +1734,8 @@ function planejar_(c) {
 
       // Sob demanda: o app nunca encaixa sozinho. Remove encaixes automáticos antigos (origem "app") ainda não
       // feitos; as escolhas manuais (ADM/Funcionário) ficam. Depois disso, não agenda nada.
-      if (surDemanda_(t)) {
+      // Faxina (sem dia fixo) também: desde 2026-12-06 quem escolhe as faxinas do dia é o ADM (🔄), não o app.
+      if (surDemanda_(t) || t.folha === 'Faxina') {
         c.ajustes.filter(a => a.id === t.id && a.tipo === 'MAIS' && a.origem === 'app' && a.data >= hoje &&
           apagar.indexOf(a.linha) < 0 && !reg_(c, t.id, a.data).feito.length && !reg_(c, t.id, a.data).disp.length)
           .forEach(a => { apagar.push(a.linha); addAj_(c, t.id, a.data, 'MAIS', -1); });
