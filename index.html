@@ -348,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '06/12 10h50'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '06/12 11h00'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -609,7 +609,7 @@ function telaHoje() {
     // Regra "Marcadas descem no turno com o app parado": marcadas vão para o fim do turno, menos as marcadas agora
     // (S.recentes), que ficam no lugar até o app ficar 1 minuto sem ninguém mexer.
     const desce = t => descerParado() && (feitaTotal(t) || !!S.otim[t.id]) && !rec(t);
-    grupos[g].sort(ordenar);
+    grupos[g].sort(congelada(ordenar));
     grupos[g].filter(t => !desce(t)).concat(grupos[g].filter(desce)).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
   });
 
@@ -665,6 +665,7 @@ function telaHoje() {
       '</div></div>').join(''));
   }
   document.getElementById('conteudo').innerHTML = h;
+  S.posFixa = {}; document.querySelectorAll('#conteudo .cartao[data-id]').forEach((e, i) => { if (!(e.dataset.id in S.posFixa)) S.posFixa[e.dataset.id] = i; });
   if (!marcadasParaBaixo()) {
     S.maeAuto = S.maeAuto || {};
     itens.forEach(t => {
@@ -710,6 +711,8 @@ function secao(id, titulo, n, conteudo) {
 /** Estrelas: 0 (só o contorno ☆) para cima. */
 function estr(t) { return Math.max(0, Math.round(Number(t && t.prioridade)) || 0); }
 /** Mesma "competição": mais estrelas primeiro; empate = a ordem arrastada (coluna Ordem); depois o nome. */
+/** Mudou estrela agora: a fila não se reorganiza na hora; mantém a ordem que está na tela até 1 minuto sem mexer. */
+function congelada(cmp) { return (a, b) => { const p = S.posFixa; return S.ordemPendente && p && a.id in p && b.id in p ? p[a.id] - p[b.id] : cmp(a, b); }; }
 function ordenarIrmas(a, b) { return estr(b) - estr(a) || (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || a.nome.localeCompare(b.nome); }
 function ordenar(a, b) {
   // marcada agora não tem mais "próximo horário": usa o horário que tinha, para não descer na lista
@@ -741,10 +744,10 @@ let ultimoToque = Date.now();
 ['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { passive: true }));
 window.addEventListener('scroll', () => { ultimoToque = Date.now(); }, { passive: true });
 setInterval(() => {
-  if (!S.recentes || !Object.keys(S.recentes).length || Date.now() - ultimoToque < 60000) return;
+  if ((!S.recentes || !Object.keys(S.recentes).length) && !S.ordemPendente || Date.now() - ultimoToque < 60000) return;
   if (S.aba !== 'hoje' || !S.dados || S.modoSelecao || !document.getElementById('modal').classList.contains('oculto')) return;
-  S.recentes = {};
-  if (descerParado()) telaHoje();
+  const reordenar = S.ordemPendente; S.recentes = {}; S.ordemPendente = false;
+  if (descerParado() || reordenar) telaHoje();
 }, 10000);
 function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFim === false); }
 function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
@@ -930,7 +933,7 @@ function cartao(t, filhas, filha) {
     ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
     botoesRapidos(t) + '</div>' +
-    (filhas.length ? '<div class="filhas">' + filhas.sort(ordenarIrmas).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
+    (filhas.length ? '<div class="filhas">' + filhas.sort(congelada(ordenarIrmas)).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
 }
 
 /**
@@ -2052,6 +2055,7 @@ function seloEstrelas(t) {
 function maisEstrela(id) {
   const t = item(id); if (!t) return;
   t.prioridade = estr(t) + 1;
+  S.ordemPendente = true;
   document.querySelectorAll('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"] > .topo-c .estr').forEach(e => { e.textContent = estrelasTxt(t.prioridade).trim() || '☆'; });
   agendarEstrela(id);
 }
@@ -2060,7 +2064,6 @@ function agendarEstrela(id) {
   clearTimeout(S.tmEstrela);
   S.tmEstrela = setTimeout(() => {
     const ids = Object.keys(S.estrPend); S.estrPend = {};
-    telaHoje();
     ids.forEach(i => { const x = item(i); if (x) salvarFundo('definirPrioridade', [i, estr(x), S.token]); });
   }, 900);
 }
