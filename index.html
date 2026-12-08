@@ -348,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '07/12 21h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '08/12 07h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -533,7 +533,7 @@ function kpisHtml() {
 function atualizarKpis() {
   const el = document.getElementById('kpisHoje'); if (el) el.outerHTML = kpisHtml();
   const h3 = document.getElementById('hPend');
-  if (h3) h3.textContent = 'A fazer (' + S.dados.itens.filter(t => !feitaTotal(t) && !encerrada(t)).length + ')';
+  if (h3) h3.textContent = 'A fazer (' + S.dados.itens.filter(t => !feitaTotal(t) && !encerradaTela(t)).length + ')';
 }
 
 function telaHoje() {
@@ -555,8 +555,8 @@ function telaHoje() {
   const rec = t => !!S.recentes && itens.some(x => S.recentes[x.id] && fam(x) === fam(t));
   const sai = t => dispFim() && (soDispensada(t) || famDisp(t) || (t.mae && famDisp(item(t.mae))));
   const marcada = t => !marcadasParaBaixo() && (feitaTotal(t) || !!S.otim[t.id]) && (rec(t) || (!sai(t) && (!!S.otim[t.id] || ficaNoLugar(t))));
-  const pend = itens.filter(t => !encerrada(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
-  const encerradas = itens.filter(t => encerrada(t) && (marcada(t) || !feitaTotal(t)));
+  const pend = itens.filter(t => !encerradaTela(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
+  const encerradas = itens.filter(t => encerradaTela(t) && (marcada(t) || !feitaTotal(t)));
   const feitas = itens.filter(t => !marcada(t) && t.feitos > 0 && !(dispFim() && famDisp(t)));
   const naoFeitas = itens.filter(t => !marcada(t) && t.nao + t.disp > 0);
   const nPend = pend.filter(t => !marcada(t)).length;
@@ -631,7 +631,7 @@ function telaHoje() {
   // ainda assim dá pra desfazer e voltar pro painel normal, ou (ADM) ir direto editar a tarefa.
   const soNao = naoFeitas.filter(t => t.nao > 0);
   // Família dispensada vai inteira para Dispensadas: a mãe aparece com as subtarefas listadas embaixo dela.
-  const maesDisp = dispFim() ? itens.filter(t => !encerrada(t) && !marcada(t) && famDisp(t)) : [];
+  const maesDisp = dispFim() ? itens.filter(t => !encerradaTela(t) && !marcada(t) && famDisp(t)) : [];
   const soDisp = maesDisp.concat(naoFeitas.filter(t => t.disp > 0 && !maesDisp.some(m => m.id === t.mae)));
   const acoesItem = t => '<div class="acoes">' +
     (S.modoSelecao ? botaoDesfSel(t.id) : '<button onclick="desfazerLinha(' + js(t.id) + ')">↩ Desfazer</button>') +
@@ -749,7 +749,7 @@ function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFi
 function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
 function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
 /** Tarefa já marcada que fica no lugar (regra "Marcadas vão para o fim" desligada), menos as dispensadas quando elas vão pro fim. */
-function ficaNoLugar(t) { return feitaTotal(t) && !encerrada(t) && !(dispFim() && (soDispensada(t) || famDisp(t))); }
+function ficaNoLugar(t) { return feitaTotal(t) && !encerradaTela(t) && !(dispFim() && (soDispensada(t) || famDisp(t))); }
 /** Família dispensada: mãe com subtarefas em que TODAS as subtarefas do dia foram dispensadas (ex.: 🚫 na mãe). */
 function famDisp(t) { if (!t || !t.temSubsPalco) return false; const fs = filhasDoDia(t); return fs.length > 0 && fs.every(soDispensada); }
 /** Desfaz a dispensa da família inteira: as subtarefas voltam a ficar em aberto e a mãe também. */
@@ -1024,6 +1024,9 @@ function concluirTimer() {
 
 /* ----- concluir ----- */
 /** Depois do horário limite (ou em dia que já passou) o funcionário não marca mais; o ADM pode. */
+/** Para a arrumação da tela: dia que já passou fica com a mesma cara do dia (turnos, marcadas no lugar), não vira
+ *  uma lista só de "passaram do prazo". A pontuação continua tratando como atrasada (ver encerrada). */
+function encerradaTela(t) { return S.dados.dia < S.dados.hoje ? false : encerrada(t); }
 function encerrada(t) {
   if (S.dados.dia < S.dados.hoje) return true;
   return limiteAtivo() && S.dados.dia === S.dados.hoje && agoraMin() > minDe(limitePadrao(t));
