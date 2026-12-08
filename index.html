@@ -348,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '06/12 11h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '07/12 21h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -649,7 +649,7 @@ function telaHoje() {
       '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">' + (famDisp(t)
         ? '📋 ' + esc(filhasDoDia(t).map(f => f.nome).join(' · '))
         : esc(t.motivos.map(m => m.replace(/:\s*$/, '')).join(' · '))) + '</div>' +
-      (famDisp(t) && !S.modoSelecao ? acoesItem(t).replace('desfazerLinha(', 'desfazerFamilia(') : acoesItem(t)).replace(/<\/div>$/, '') + (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
+      (famDisp(t) && !S.modoSelecao ? acoesItem(t).replace('desfazerLinha(', 'desfazerFamilia(') : acoesItem(t)).replace(/<\/div>$/, '') + '<button class="sec" onclick="' + (d.adm ? 'desativarDoPainel(' + js(t.id) + ')' : 'toast(\'⛔ Só o ADM tira da rotina\');pedirSenha()') + '">⛔ Tirar da rotina</button>' + '</div></div>').join(''));
   }
   // Tarefas que saíram do painel de hoje porque foram adiadas pra OUTRO DIA (ex.: "próxima folga") — sem
   // essa seção elas ficariam invisíveis. Dá pra desfazer (volta pra hoje) se ainda não foi feita no dia
