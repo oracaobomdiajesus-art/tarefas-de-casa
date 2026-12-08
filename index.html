@@ -348,7 +348,7 @@
 })();
 </script>
 <script>
-const VERSAO = '08/12 07h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '08/12 07h40'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -1861,7 +1861,7 @@ function editar(id, maeNova) {
     ]);
     h += '<div class="grade2">' + sel('posicao', 'Posição (se subtarefa)', [['', '—'], ['Bastidor', 'Bastidor'], ['Palco', '⬆ Palco']]) + sel('folha', 'Folha', [['', '—'], ['Manhã', 'Manhã'], ['Tarde', 'Tarde'], ['Noite', 'Noite'], ['Faxina', '🪣 Faxina']]) + '</div>';
     h += inp('ordem', '🔢 Sequência (ordem entre as subtarefas da mesma mãe: 1, 2, 3…)', 'number');
-    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho'], ['X', 'sob demanda (sem previsão)'], ['FS', 'fim de semana (sábado; sobra vai pro domingo)']]) + '</div>';
+    h += '<div class="grade2">' + inp('vezes', 'Vezes', 'number') + sel('freq', 'Frequência', [['', 'junto com a mãe'], ['D', 'por dia'], ['S', 'por semana'], ['Q', 'a cada 15 dias (use Dias)'], ['M', 'por mês'], ['F', 'na folga'], ['T', 'no dia de trabalho'], ['X', 'sob demanda (sem previsão)'], ['FS', 'fim de semana (sábado; sobra vai pro domingo)']]) + '</div>';
     h += inp('horarios', 'Horários (todo dia, não muda entre folga/trabalho)', 'text', 'ex.: 09:00; 15:00');
     h += '<div class="grade2"><div><label class="c">🩴 Horário só na folga (opcional)</label><input id="f_horFolga" value="' + esc(hs.folga) + '" placeholder="ex.: 09:00"></div>' +
       '<div><label class="c">👔 Horário só no trabalho (opcional)</label><input id="f_horTrabalho" value="' + esc(hs.trab) + '" placeholder="ex.: 15:00"></div></div>' +
