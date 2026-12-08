@@ -254,7 +254,7 @@ function configurarPlanilha() {
   })();
   sh.getRange(2, col('prioridade'), n).setDataValidation(SpreadsheetApp.newDataValidation().requireNumberGreaterThanOrEqualTo(0).build());
   lista_(sh.getRange(2, col('folha'), n), ['Manhã', 'Tarde', 'Noite', 'Faxina', '']);
-  lista_(sh.getRange(2, col('freq'), n), ['D', 'S', 'M', 'F', 'T', 'X', 'FS', '']);
+  lista_(sh.getRange(2, col('freq'), n), ['D', 'S', 'Q', 'M', 'F', 'T', 'X', 'FS', '']);
   lista_(sh.getRange(2, col('posicao'), n), ['Palco', 'Bastidor', '']);
   lista_(sh.getRange(2, col('tolerancia'), n), ['10', '20', '40']);
   lista_(sh.getRange(2, col('memoria'), n), ['1 dia', '1 semana', '1 mês', 'Ciclo', 'Escolher no dia', '']);
@@ -1617,6 +1617,9 @@ function agendadaBase_(t, dia, ref) {
     case 'T': return !ehFolga_(dia, ref);
     case 'S': return diasDaSemana_(t.dias).indexOf(diaSemana_(dia)) >= 0;
     case 'D': return true;
+    // Quinzenal: nos dias da coluna Dias, uma semana sim, outra não, contando da Config "Quinzena começa em".
+    case 'Q': return diasDaSemana_(t.dias).indexOf(diaSemana_(dia)) >= 0 &&
+      Math.floor((utc_(inicioSemana_(dia)) - utc_(inicioSemana_(QUINZENA_)) ) / (7 * 864e5)) % 2 === 0;
     case 'FS': return diaSemana_(dia) === 6; // fim de semana: entra no sábado; o que sobrar passa pro domingo (ver fecharDiasAnteriores_)
     default: return false;
   }
@@ -1878,7 +1881,7 @@ function passarSobraSabado_(c) {
     vals.forEach((r, i) => { if (String(r[0]).trim() === CHAVE_SOBRA_SAB) { linha = i + 1; ultimo = valorCfg_(r[1]); } });
     if (String(ultimo) === sab) return false;
     const marcar = () => { if (linha > 0) shc.getRange(linha, 2).setValue("'" + sab); else shc.appendRow([CHAVE_SOBRA_SAB, "'" + sab, 'Controle interno — não editar. Usado pela regra "Sobra do sábado vai pro domingo".']); };
-    const semanalSab = t => { const f = String(t.freq).toUpperCase(); const ds = diasDaSemana_(t.dias); return f === 'FS' || (f === 'S' && ds.length === 1 && ds[0] === 6); };
+    const semanalSab = t => { const f = String(t.freq).toUpperCase(); const ds = diasDaSemana_(t.dias); return f === 'FS' || ((f === 'S' || f === 'Q') && ds.length === 1 && ds[0] === 6); };
     const passar = c.tarefas.filter(t => {
       if (t.mae || !visivel_(c, t) || !semanalSab(t)) return false;
       const e = esperado_(c, t, sab);
@@ -2157,6 +2160,7 @@ function freqTxt_(t) {
   if (t.mae && !t.freq) return 'junto com a tarefa mãe';
   if (surDemanda_(t)) return 'sob demanda (escolha o dia quando precisar)';
   if (String(t.freq).toUpperCase() === 'FS') return 'fim de semana (sábado; o que sobrar passa para o domingo)';
+  if (String(t.freq).toUpperCase() === 'Q') return 'a cada 15 dias' + (t.dias ? ' (' + t.dias + ')' : '');
   const nomes = { D: 'dia', S: 'semana', M: 'mês', F: 'folga', T: 'dia de trabalho' };
   return t.vezes + 'x por ' + (nomes[t.freq] || t.freq) + (t.dias ? ' (' + t.dias + ')' : '');
 }
@@ -2331,6 +2335,8 @@ function valorCfg_(v) {
 
 /** Escala de folga em vigor ('5x2' ou 'alternada'); preenchida por lerConfig_ e usada por ehFolga_. */
 let ESCALA_ = 'alternada';
+/** Semana de referência da frequência quinzenal (Q). Preenchida por lerConfig_. */
+let QUINZENA_ = '2026-12-07';
 /** true quando o site pede resposta leve (só confirma que salvou, sem recalcular o dia inteiro). */
 let RESP_LEVE_ = false;
 
@@ -2362,6 +2368,7 @@ function lerConfig_() {
     dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'TRUE').toUpperCase() !== 'FALSE',
     diasTrancados: splitLista_(String(m['Dias trancados'] || '')).map(dataStr_),
     // "Escolha padrão em dia de trabalho": ex. "R047=Pessoal" (várias separadas por ;). Vale até alguém escolher no dia.
+    quinzena: (QUINZENA_ = m['Quinzena começa em'] ? dataStr_(m['Quinzena começa em']) : QUINZENA_),
     escolhaPadraoTrab: (() => { const o = {}; splitLista_(String(m['Escolha padrão em dia de trabalho'] || '')).forEach(x => { const i = x.indexOf('='); if (i > 0) o[x.slice(0, i).trim()] = x.slice(i + 1).trim(); }); return o; })(),
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
