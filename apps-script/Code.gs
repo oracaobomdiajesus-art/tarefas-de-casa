@@ -2050,7 +2050,7 @@ function opcoesEscolhaDia_(c, t, dia) {
     .sort((a, b) => a.carimbo - b.carimbo);
   regs.forEach(r => partesOpcao_(r.opcao).forEach(o => { const k = o.toLowerCase(); if (!vistos[k]) { vistos[k] = 1; lista.push(o); } }));
   const doDia = regs.filter(r => r.data === dia);
-  const escolhida = (doDia.filter(r => r.tipo === TIPO.ESCOLHA).pop() || doDia.pop() || {}).opcao || '';
+  const escolhida = (doDia.filter(r => r.tipo === TIPO.ESCOLHA).pop() || doDia.pop() || {}).opcao || escolhaPadrao_(c, t.id, dia);
   return { modo: 'escolha', lista: lista.map(o => ({ nome: o, feitaEm: '' })), sugestao: escolhida, escolhida, hoje: escolhida };
 }
 
@@ -2061,7 +2061,12 @@ function escolhaDoDia_(c, id, dia) {
   const k = 'esc|' + id + '|' + dia;
   if (k in c.memo) return c.memo[k];
   const doDia = c.regs.filter(r => r.id === id && r.data === dia && r.tipo === TIPO.ESCOLHA && r.opcao);
-  return (c.memo[k] = doDia.length ? partesOpcao_(doDia[doDia.length - 1].opcao) : []);
+  return (c.memo[k] = doDia.length ? partesOpcao_(doDia[doDia.length - 1].opcao) : partesOpcao_(escolhaPadrao_(c, id, dia)));
+}
+/** Escolha que já vem marcada no dia de trabalho (Config "Escolha padrão em dia de trabalho"), ex.: Higienizar banheiro = Pessoal. */
+function escolhaPadrao_(c, id, dia) {
+  const pad = c.cfg.escolhaPadraoTrab || {};
+  return pad[id] && !ehFolga_(dia, c.cfg.folgaRef) ? pad[id].replace(/\s*,\s*/g, ' + ') : '';
 }
 
 /**
@@ -2356,6 +2361,8 @@ function lerConfig_() {
     dispFim: String(m['Dispensadas vão para o fim da lista'] || 'TRUE').toUpperCase() !== 'FALSE',
     dispVer: String(m['Mostrar dispensadas ao funcionário'] || 'TRUE').toUpperCase() !== 'FALSE',
     diasTrancados: splitLista_(String(m['Dias trancados'] || '')).map(dataStr_),
+    // "Escolha padrão em dia de trabalho": ex. "R047=Pessoal" (várias separadas por ;). Vale até alguém escolher no dia.
+    escolhaPadraoTrab: (() => { const o = {}; splitLista_(String(m['Escolha padrão em dia de trabalho'] || '')).forEach(x => { const i = x.indexOf('='); if (i > 0) o[x.slice(0, i).trim()] = x.slice(i + 1).trim(); }); return o; })(),
     maeBloqueada: String(m['Mãe só conclui com as filhas'] === undefined ? 'TRUE' : m['Mãe só conclui com as filhas']).toUpperCase() !== 'FALSE',
   };
 }
