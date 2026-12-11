@@ -17,7 +17,7 @@
 
 const ABA = { TAREFAS: 'Tarefas', REGISTROS: 'Registros', AJUSTES: 'Ajustes', HISTORICO: 'Histórico', CONFIG: 'Config' };
 const TAG_AGENDA = 'tarefasCasaApp';
-const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', PARTE: 'PARTE', OK: 'CONF_OK', X: 'CONF_X' };
+const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', PARTE: 'PARTE', ARQ: 'ARQUIVADA', OK: 'CONF_OK', X: 'CONF_X' };
 
 const CAMPOS = [
   ['id', 'ID'], ['ativa', 'Ativa'], ['mae', 'Tarefa mãe'], ['posicao', 'Posição'], ['ordem', 'Ordem'],
@@ -453,7 +453,7 @@ function itemDia_(c, t, dia, e, r) {
     folha: t.folha || (mae ? mae.folha : ''), tags: [t.tag1, t.tag2, t.tag3].filter(Boolean),
     prioridade: t.prioridade, horarios: horariosDia_(c, t, dia), tolerancia: t.tolerancia || c.cfg.tolerancia,
     tempo: tem.valor, tempoAuto: tem.auto,
-    esperado: e, feitos: r.feito.length, disp: r.disp.length, nao: r.nao.length,
+    esperado: e, feitos: r.feito.length, disp: r.disp.length, nao: r.nao.length, arq: r.arq.length > 0,
     feitosLista: r.feito.map(f => ({ hora: f.hora, minutos: f.minutos, opcao: f.opcao })),
     motivos: r.nao.concat(r.disp).map(x => x.tipo === TIPO.DISP ? 'Dispensada: ' + x.motivo : 'Não feita: ' + x.motivo),
     adiadoAte: ultAdiado && ultAdiado.carimbo > ultFeito ? ultAdiado.ate.slice(11) : '',
@@ -524,9 +524,33 @@ function desfazerNao(id, dia, token) {
   return mudar_(() => {
     const c0 = ctx_();
     const t0 = c0.byId[id];
+    // desfez a dispensa: sai do arquivo também
+    if (reg_(c0, id, dia).arq.length) apagarTodos_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && r[4] === TIPO.ARQ);
     if (desfazerPelaMae_(c0, id, dia)) return;
     apagarUltimo_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && (r[4] === TIPO.NAO || r[4] === TIPO.DISP));
     sincronizarMae_(t0, dia);
+  }, dia, token);
+}
+
+/**
+ * ADM: arquiva uma tarefa dispensada no dia (registro ARQUIVADA). Dispensada sem arquivar fica no lugar dela;
+ * arquivada vai para a seção "Arquivadas", lá embaixo de tudo. Numa mãe dispensada, a família vai junto.
+ */
+function arquivar(id, dia, token) {
+  exigirAdm_(token);
+  return mudar_(() => {
+    const c0 = ctx_();
+    const t0 = c0.byId[id];
+    if (!t0) throw new Error('Tarefa não encontrada.');
+    if (!reg_(c0, id, dia).arq.length) registrar_(id, dia, TIPO.ARQ, { quem: 'ADM', t: t0 });
+  }, dia, token);
+}
+
+/** ADM: tira do arquivo — a tarefa volta para o lugar dela, ainda dispensada. */
+function desarquivar(id, dia, token) {
+  exigirAdm_(token);
+  return mudar_(() => {
+    apagarTodos_(ABA.REGISTROS, r => String(r[2]) === id && dataStr_(r[1]) === dia && r[4] === TIPO.ARQ);
   }, dia, token);
 }
 
@@ -2228,8 +2252,8 @@ function ctx_() {
   const regIdx = {};
   regs.forEach(r => {
     const k = r.id + '|' + r.data;
-    const x = regIdx[k] = regIdx[k] || { feito: [], nao: [], disp: [], adiado: [], aviso: [], ok: [], x: [] };
-    const lista = { FEITO: x.feito, NAO_FEITO: x.nao, DISPENSADO: x.disp, ADIADO: x.adiado, AVISO: x.aviso, CONF_OK: x.ok, CONF_X: x.x }[r.tipo];
+    const x = regIdx[k] = regIdx[k] || { feito: [], nao: [], disp: [], adiado: [], aviso: [], ok: [], x: [], arq: [] };
+    const lista = { FEITO: x.feito, NAO_FEITO: x.nao, DISPENSADO: x.disp, ADIADO: x.adiado, AVISO: x.aviso, ARQUIVADA: x.arq, CONF_OK: x.ok, CONF_X: x.x }[r.tipo];
     if (lista) lista.push(r);
   });
 
@@ -2252,7 +2276,7 @@ function ctx_() {
 }
 
 function reg_(c, id, dia) {
-  return c.regIdx[id + '|' + dia] || { feito: [], nao: [], disp: [], adiado: [], aviso: [], ok: [], x: [] };
+  return c.regIdx[id + '|' + dia] || { feito: [], nao: [], disp: [], adiado: [], aviso: [], ok: [], x: [], arq: [] };
 }
 
 function garantirEstrutura_() {
@@ -2473,6 +2497,7 @@ const API_SITE = {
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
   getCompras, salvarCompra, excluirCompra, escolherOpcaoDia, definirMae, definirPrioridade, reordenar, trancarDia, marcarParte,
+  arquivar, desarquivar,
 };
 
 function doPost(e) {

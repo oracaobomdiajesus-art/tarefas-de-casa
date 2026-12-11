@@ -136,6 +136,7 @@
   .compra .acoes button.on-orc { background:#dcfce7; border-color:#86efac; } .compra .acoes button.on-comp { background:#dbeafe; border-color:#93c5fd; }
   .compra.comprado .n { text-decoration:line-through; color:#6b7280; }
   .btn-link { display:inline-flex; align-items:center; padding:6px 10px; border:1px solid #d1d5db; border-radius:10px; text-decoration:none; color:#1d4ed8; font-size:14px; background:#fff; }
+  .desf-otim.arq { margin-left:4px; padding:4px 7px; }
   .desf-otim.sel { background:#2563eb; border-color:#2563eb; color:#fff; }
   .chip-acao.desfazer { background:#dbeafe; color:#1e40af; }
   .desf-otim { margin-left:6px; border:1px solid #9ca3af; background:#fff; color:#374151; border-radius:10px; padding:4px 9px; font-size:13px; font-weight:600; align-self:center; white-space:nowrap; }
@@ -294,7 +295,7 @@
   <nav id="nav"></nav>
   <details class="legenda"><summary>❓ Legenda dos ícones</summary><div class="corpo">
     ✔ Feita &nbsp;·&nbsp; ✕ Não feita &nbsp;·&nbsp; 🚫 Dispensada &nbsp;·&nbsp; ⏰ Adiar (só tarefas sem dia fixo, e só se ainda tiver dia disponível na semana/mês — vai pra próxima folga)<br>
-    🔒 Passou do prazo (ainda pode concluir, com desconto na pontuação) &nbsp;·&nbsp; ⏸ Adiada<br>
+    🔒 Passou do prazo (ainda pode concluir, com desconto na pontuação) &nbsp;·&nbsp; ⏸ Adiada &nbsp;·&nbsp; 📦 Arquivar dispensada (ADM: vai pro fim de tudo)<br>
     ⭐ Prioridade (quanto mais estrelas, maior a prioridade)<br>
     🐟 Bem pontuada &nbsp;·&nbsp; ✝️ Abaixo da meta<br>
     🔁 Reforço (lembrete: essa tarefa não foi concluída no dia anterior)<br>
@@ -318,7 +319,7 @@
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
     'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
-    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia','marcarParte'];
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia','marcarParte','arquivar','desarquivar'];
   function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
@@ -348,7 +349,7 @@
 })();
 </script>
 <script>
-const VERSAO = '08/12 07h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '11/12 00h30'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -547,18 +548,15 @@ function telaHoje() {
   // Linhas marcadas nesta visita (S.otim) ficam onde estavam, só com o sinal de feita/não feita —
   // nenhum redesenho (relógio de 1 min, sincronização, seleção) joga elas para o fim da lista.
   S.otim = S.otim || {};
-  // Regra "Marcadas vão para o fim da lista" desligada: toda tarefa já marcada no dia fica no lugar dela, só com o
-  // sinal (inclusive depois de reabrir o app); ligada: sai da lista e vai para Feito hoje / Não feitas / Dispensadas.
-  // Mexeu agora (S.recentes, a família inteira junto): fica no lugar até o app ficar 1 minuto parado — só depois
-  // desce para o fim do turno ou vai para Dispensadas.
-  const fam = t => t.mae || t.id;
-  const rec = t => !!S.recentes && itens.some(x => S.recentes[x.id] && fam(x) === fam(t));
-  const sai = t => dispFim() && (soDispensada(t) || famDisp(t) || (t.mae && famDisp(item(t.mae))));
-  const marcada = t => !marcadasParaBaixo() && (feitaTotal(t) || !!S.otim[t.id]) && (rec(t) || (!sai(t) && (!!S.otim[t.id] || ficaNoLugar(t))));
-  const pend = itens.filter(t => !encerradaTela(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
-  const encerradas = itens.filter(t => encerradaTela(t) && (marcada(t) || !feitaTotal(t)));
-  const feitas = itens.filter(t => !marcada(t) && t.feitos > 0 && !(dispFim() && famDisp(t)));
-  const naoFeitas = itens.filter(t => !marcada(t) && t.nao + t.disp > 0);
+  // Regra "Marcadas vão para o fim da lista" desligada: toda tarefa já marcada no dia (feita, não feita ou
+  // dispensada) fica no lugar dela, só com o sinal — nunca desce, nem depois de 1 minuto parado.
+  // Só sai do lugar a dispensada que o ADM ARQUIVOU (📦): vai para "Arquivadas", lá embaixo de tudo (família junto).
+  const sai = t => arqTela(t);
+  const marcada = t => !marcadasParaBaixo() && (feitaTotal(t) || !!S.otim[t.id]) && !sai(t) && (!!S.otim[t.id] || ficaNoLugar(t) || (!!S.recentes && !!S.recentes[t.id]));
+  const pend = itens.filter(t => !sai(t) && !encerradaTela(t) && (marcada(t) || !feitaTotal(t))); // adiadas continuam aqui, no novo horário
+  const encerradas = itens.filter(t => !sai(t) && encerradaTela(t) && (marcada(t) || !feitaTotal(t)));
+  const feitas = itens.filter(t => !marcada(t) && !sai(t) && t.feitos > 0 && !(marcadasParaBaixo() && famDisp(t)));
+  const naoFeitas = itens.filter(t => !marcada(t) && !sai(t) && t.nao + t.disp > 0);
   const nPend = pend.filter(t => !marcada(t)).length;
   let h = kpisHtml();
   if (d.trancado) h += '<div class="aviso trancado">🔒 <b>Dia trancado pelo ADM.</b> Não dá para marcar nem mudar nada.' +
@@ -605,11 +603,9 @@ function telaHoje() {
     if (Object.keys(grupos).length > 1) h += '<div class="grupo g-' + ({ 'Manhã': 'manha', 'Tarde': 'tarde', 'Noite': 'noite', 'Faxina': 'faxina' }[g] || 'outras') +
       '"' + (g === 'Faxina' ? ' id="anc-faxina"' : '') + '>' +
       ({ 'Manhã': '🌅 Manhã', 'Tarde': '☀️ Tarde', 'Noite': '🌙 Noite', 'Faxina': '🪣 Faxinas e extras do dia' }[g] || esc(g)) + ' <small>' + grupos[g].length + '</small></div>';
-    // Regra "Marcadas descem no turno com o app parado": marcadas vão para o fim do turno, menos as marcadas agora
-    // (S.recentes), que ficam no lugar até o app ficar 1 minuto sem ninguém mexer.
-    const desce = t => descerParado() && (feitaTotal(t) || !!S.otim[t.id]) && !rec(t);
+    // Marcadas (feitas, não feitas, dispensadas) ficam no lugar delas, sem descer para o fim do turno.
     grupos[g].sort(ordenar);
-    grupos[g].filter(t => !desce(t)).concat(grupos[g].filter(desce)).forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
+    grupos[g].forEach(t => { h += cartao(t, palcoDe[t.id] || []); });
   });
 
   if (feitas.length) {
@@ -631,7 +627,7 @@ function telaHoje() {
   // ainda assim dá pra desfazer e voltar pro painel normal, ou (ADM) ir direto editar a tarefa.
   const soNao = naoFeitas.filter(t => t.nao > 0);
   // Família dispensada vai inteira para Dispensadas: a mãe aparece com as subtarefas listadas embaixo dela.
-  const maesDisp = dispFim() ? itens.filter(t => !encerradaTela(t) && !marcada(t) && famDisp(t)) : [];
+  const maesDisp = marcadasParaBaixo() ? itens.filter(t => !encerradaTela(t) && !marcada(t) && !sai(t) && famDisp(t)) : [];
   const soDisp = maesDisp.concat(naoFeitas.filter(t => t.disp > 0 && !maesDisp.some(m => m.id === t.mae)));
   const acoesItem = t => '<div class="acoes">' +
     (S.modoSelecao ? botaoDesfSel(t.id) : '<button onclick="desfazerLinha(' + js(t.id) + ')">↩ Desfazer</button>') +
@@ -662,6 +658,19 @@ function telaHoje() {
       '<button onclick="desfazerAdiar(' + js(a.id) + ')">↩ Trazer de volta pra hoje</button>' +
       (d.adm ? '<button class="sec" onclick="editarGarantindo(' + js(a.id) + ')">✏️ Editar</button>' : '') +
       '</div></div>').join(''));
+  }
+  // 📦 Arquivadas: dispensadas que o ADM arquivou — lá embaixo de tudo, recolhida. Mãe arquivada leva as filhas junto.
+  const arqs = itens.filter(t => arquivada(t) && !(t.mae && arquivada(item(t.mae))));
+  if (arqs.length && (d.adm || dispVer())) {
+    S.fechada = S.fechada || {};
+    if (!('arquivadas' in S.fechada)) S.fechada.arquivadas = true;
+    h += secao('arquivadas', '📦 Arquivadas', arqs.length, arqs.map(t =>
+      '<div class="item nf"><div class="l1"><div class="n">' + esc(t.nome) + (t.mae ? '<div class="de-mae">⬆ de ' + esc(t.maeNome) + '</div>' : '') + '</div></div><div class="tags">🚫 ' + (famDisp(t)
+        ? esc(filhasDoDia(t).map(f => f.nome).join(' · '))
+        : 'Dispensada') + '</div><div class="acoes">' +
+      (d.adm ? '<button onclick="desarquivarLinha(' + js(t.id) + ')">📤 Desarquivar</button>' : '') +
+      (S.modoSelecao ? '' : '<button class="sec" onclick="' + (famDisp(t) ? 'desfazerFamilia(' : 'desfazerLinha(') + js(t.id) + ')">↩ Desfazer</button>') +
+      (d.adm ? '<button class="sec" onclick="desativarDoPainel(' + js(t.id) + ')">⛔ Tirar da rotina</button>' : '') + '</div></div>').join(''));
   }
   document.getElementById('conteudo').innerHTML = h;
   if (!marcadasParaBaixo()) {
@@ -733,8 +742,9 @@ function atraso(t) {
 function horaAtual(t) { return t.adiadoAte || t.horarios[t.feitos] || (limiteAtivo() && t.esperado > t.feitos ? limitePadrao(t) : ''); }
 /** Regra "Horário limite ativo" (⚙️ Regras). Desligada: sem "até HH:MM" nas tarefas sem horário e nada vai para "Passaram do prazo". */
 /** Regra "Marcadas vão para o fim da lista" (⚙️ Regras). Desligada (padrão): a linha marcada fica no lugar. */
-/** Regra "Dispensadas vão para o fim da lista" (padrão ligada) e "Mostrar dispensadas ao funcionário" (padrão ligada). */
-function descerParado() { return !(S.dados && S.dados.regras && S.dados.regras.descerParado === false); }
+/** Regras "Marcadas descem no turno com o app parado" e "Dispensadas vão para o fim da lista" foram tiradas (pedido
+ * da Alana, 11/12): nada desce sozinho. Dispensada só sai do lugar se o ADM arquivar (📦). */
+function descerParado() { return false; }
 /* 1 minuto sem toque: as marcadas de agora descem para o fim do turno (sem recarregar, sem mexer em quem está usando). */
 let ultimoToque = Date.now();
 ['touchstart', 'mousedown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { passive: true }));
@@ -745,18 +755,36 @@ setInterval(() => {
   S.recentes = {};
   if (descerParado()) telaHoje();
 }, 10000);
-function dispFim() { return !(S.dados && S.dados.regras && S.dados.regras.dispFim === false); }
+function dispFim() { return false; }
+/** Dispensada (ou família dispensada) que o ADM arquivou: vai para "📦 Arquivadas", lá embaixo de tudo. */
+function arquivada(t) { return !!t && !!t.arq && (soDispensada(t) || famDisp(t)); }
+/** Arquivada ela mesma ou filha de mãe arquivada. */
+function arqTela(t) { return arquivada(t) || (!!t.mae && arquivada(item(t.mae))); }
+/** Pode arquivar: só ADM, tarefa dispensada (ou família toda dispensada) e ainda não arquivada. */
+function podeArquivar(t) { return !!(S.dados && S.dados.adm && t && !arqTela(t) && (soDispensada(t) || famDisp(t))); }
+function arquivarLinha(id) {
+  const t = item(id); if (!t) return;
+  t.arq = true; delete S.otim[id]; if (S.recentes) delete S.recentes[id];
+  fechar(); versaoAcoes++; telaHoje(); toast('📦 Arquivada: foi lá pro fim de tudo');
+  salvarFundo('arquivar', [id, S.dados.dia, S.token]);
+}
+function desarquivarLinha(id) {
+  const t = item(id); if (!t) return;
+  t.arq = false;
+  versaoAcoes++; telaHoje(); toast('📤 Voltou para o lugar dela');
+  salvarFundo('desarquivar', [id, S.dados.dia, S.token]);
+}
 function dispVer() { return !(S.dados && S.dados.regras && S.dados.regras.dispVer === false); }
 function soDispensada(t) { return t.disp > 0 && !t.feitos && !t.nao; }
 /** Tarefa já marcada que fica no lugar (regra "Marcadas vão para o fim" desligada), menos as dispensadas quando elas vão pro fim. */
-function ficaNoLugar(t) { return feitaTotal(t) && !encerradaTela(t) && !(dispFim() && (soDispensada(t) || famDisp(t))); }
+function ficaNoLugar(t) { return feitaTotal(t) && !encerradaTela(t) && !arqTela(t); }
 /** Família dispensada: mãe com subtarefas em que TODAS as subtarefas do dia foram dispensadas (ex.: 🚫 na mãe). */
 function famDisp(t) { if (!t || !t.temSubsPalco) return false; const fs = filhasDoDia(t); return fs.length > 0 && fs.every(soDispensada); }
 /** Desfaz a dispensa da família inteira: as subtarefas voltam a ficar em aberto e a mãe também. */
 function desfazerFamilia(id) {
   const t = item(id); if (!t) return;
-  filhasDoDia(t).forEach(f => { if (soDispensada(f)) { f.disp = 0; f.motivos = []; } delete S.otim[f.id]; });
-  t.feitos = 0; t.feitosLista = []; delete S.otim[id];
+  filhasDoDia(t).forEach(f => { if (soDispensada(f)) { f.disp = 0; f.motivos = []; f.arq = false; } delete S.otim[f.id]; });
+  t.arq = false; t.feitos = 0; t.feitosLista = []; delete S.otim[id];
   if (S.otimMae) delete S.otimMae[id]; if (S.maeAuto) delete S.maeAuto[id];
   versaoAcoes++; telaHoje(); toast('↩ Desfeito');
   salvarFundo('desfazerNao', [id, S.dados.dia, S.token]);
@@ -1190,7 +1218,8 @@ function marcarLinha(id, acao) {
   document.querySelectorAll(sel).forEach(el => {
     el.classList.add('otim', 'otim-' + (acao === 'feita' ? 'ok' : acao));
     const r = el.querySelector('.rapidas'); if (r) r.innerHTML = '<span class="selo-otim">' + rotulo + '</span>' +
-      (S.maeAuto && S.maeAuto[id] ? '' : S.modoSelecao ? botaoDesfSel(id) : '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>');
+      (S.maeAuto && S.maeAuto[id] ? '' : S.modoSelecao ? botaoDesfSel(id) : '<button class="desf-otim" onclick="desfazerLinha(' + js(id) + ')" aria-label="Desfazer">↩ Desfazer</button>') +
+      (!S.modoSelecao && podeArquivar(item(id)) ? '<button class="desf-otim arq" onclick="arquivarLinha(' + js(id) + ')" aria-label="Arquivar" title="Arquivar (vai lá pro fim de tudo)">📦</button>' : '');
   });
   (S.otim = S.otim || {})[id] = acao;
   if (acao === 'feita') festa(document.querySelector(sel));
@@ -1222,6 +1251,7 @@ function desfazerLocal(id) {
   S.otim = S.otim || {};
   const acao = S.otim[id] || (t.feitos > 0 ? 'feita' : t.nao > 0 ? 'nao' : t.disp > 0 ? 'disp' : '');
   if (!acao) return null;
+  t.arq = false; // desfez a dispensa: sai do arquivo também (o servidor faz o mesmo)
   const desf = (x, a) => {
     if (a === 'feita') { x.feitos = Math.max(0, x.feitos - 1); (x.feitosLista || []).pop(); }
     else if (a === 'nao') { x.nao = Math.max(0, x.nao - 1); (x.motivos || []).pop(); }
@@ -1430,6 +1460,7 @@ function mais(id) {
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',-1)" aria-label="Tirar uma estrela">−</button>' +
     '<span id="nEstrelas">' + (estrelasTxt(estr(t)) || '☆ sem estrela') + '</span>' +
     '<button class="btn sec" onclick="definirEstrelas(' + js(id) + ',1)" aria-label="Pôr uma estrela">＋</button></div>';
+  if (podeArquivar(t)) h += '<label class="c">📦 Arquivar dispensada</label><p class="tags">Sai do lugar e vai lá para o fim de tudo, na seção Arquivadas. Dá para desarquivar.</p><button class="btn sec" onclick="arquivarLinha(' + js(id) + ')">📦 Arquivar</button>';
   if (S.dados.adm && t.mae) h += '<label class="c">⬆ Subtarefa de ' + esc(t.maeNome) + '</label><button class="btn sec" onclick="fechar();soltarDaMae(' + js(id) + ')">Tirar da tarefa mãe</button>';
   if (S.dados.adm) h += '<p class="tags">Dica: segure o dedo numa tarefa e arraste para cima de outra para ela virar subtarefa.</p>';
   else if (!t.flex && !t.faxina && !t.temSubsPalco) h += '<p class="tags">Nenhuma outra opção para esta tarefa.</p>';
@@ -1780,12 +1811,8 @@ const REGRAS = [
     txt: 'Ligada: é preciso marcar cada subtarefa e a mãe conclui sozinha. Desligada: marcar a mãe marca todas as subtarefas do dia juntas.' },
   { titulo: '⬇️ Marcadas vão para o fim da lista', chave: 'Marcadas vão para o fim da lista',
     txt: 'Ligada: ao marcar feita, não feita ou dispensada, a tarefa sai da lista e vai para as seções lá embaixo. Desligada: a linha só muda de cor e fica no lugar.' },
-  { titulo: '⏬ Marcadas descem no turno com o app parado', chave: 'Marcadas descem no turno com o app parado',
-    txt: 'Ligada: depois de 1 minuto sem ninguém mexer no app, as tarefas marcadas descem para o fim do turno delas. Enquanto alguém está usando, nada sai do lugar.' },
-  { titulo: '🚫 Dispensadas vão para o fim da lista', chave: 'Dispensadas vão para o fim da lista',
-    txt: 'Ligada: tarefa dispensada sai da lista do dia e vai para a seção Dispensadas, recolhida lá embaixo. Desligada: fica no lugar, como as outras marcadas.' },
-  { titulo: '👀 Mostrar dispensadas ao funcionário', chave: 'Mostrar dispensadas ao funcionário',
-    txt: 'Ligada: o funcionário também vê a seção Dispensadas. Desligada: só o ADM vê; para o funcionário a tarefa dispensada some da tela.' },
+  { titulo: '👀 Mostrar arquivadas ao funcionário', chave: 'Mostrar dispensadas ao funcionário',
+    txt: 'Dispensada fica no lugar dela; o ADM pode arquivar (📦) e aí ela vai lá para o fim de tudo, na seção Arquivadas. Ligada: o funcionário também vê as Arquivadas. Desligada: só o ADM vê.' },
   { titulo: '🪣 Faxinas por dia', campos: ['Faxinas por dia (máx)'],
     txt: 'Quantas faxinas o app encaixa sozinho em cada dia de folga. Você ainda pode escolher mais pelo 🔄.' },
 ];
