@@ -110,7 +110,8 @@
   @media (prefers-reduced-motion: reduce) { .confete { display:none; } }
   .filha.cartao { border-left-color:#7c3aed; }
   .selo-trava { font-weight:700; font-size:13px; padding:5px 9px; border-radius:10px; background:#ede9fe; color:#5b21b6; white-space:nowrap; align-self:center; }
-  .escolha-dia { cursor:pointer; }
+  .escolha-dia, .obs.ultima { cursor:pointer; }
+  .obs.ultima button { border:1px solid #eab308; background:#fff; color:#5b4600; border-radius:99px; padding:2px 10px; font-size:13px; font-weight:700; margin-left:6px; }
   .fantasma { position:fixed; z-index:60; pointer-events:none; background:#7c3aed; color:#fff; font-weight:700; font-size:14px; padding:8px 12px; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.3); max-width:70vw; }
   .cartao.arrastando { opacity:.45; }
   .cartao.alvo-solta { outline:3px dashed #7c3aed; outline-offset:2px; }
@@ -318,7 +319,7 @@
     'concluirVarias','aplicarVarias','avisar','adiar','mudarDia','confirmarFeitaOutroDia','definirFaxinasDoDia',
     'definirAtiva','ajustarHorario','agendar','getDispensadas','getConferencia','conferir','moverPalco','mudarOrdem',
     'getProgramacao','salvarTarefa','excluirTarefa','enviarFoto','getConfigAdm','salvarConfig',
-    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia','marcarParte'];
+    'getAgenda','getDesempenho','getDesempenhoFunc','sincronizarAgendaAdm','getCompras','salvarCompra','excluirCompra','escolherOpcaoDia','definirMae','definirPrioridade','reordenar','trancarDia','marcarParte','anotarUltimaVez'];
   function chamar(nome, args, ok, falha, leve) {
     fetch(API_URL, {
       method: 'POST',
@@ -348,7 +349,7 @@
 })();
 </script>
 <script>
-const VERSAO = '08/12 07h10'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
+const VERSAO = '17/12 00h30'; // muda a cada publicação: o aparelho compara com o site e se atualiza sozinho
 const MEM = {}; // reserva quando o navegador bloqueia o armazenamento local
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const DIAS_C = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -596,6 +597,8 @@ function telaHoje() {
     h += '<div class="aviso azul">🪣 Faxinas e extras do dia: ' +
       (faxHoje.length ? '<b class="clicavel" onclick="irParaFaxina()">' + esc(nomesFax) + '</b> ›' : '<b>' + esc(nomesFax) + '</b>') +
       ' <button class="mini" onclick="escolherFaxinas()" aria-label="Escolher faxinas do dia">🔄</button></div>';
+    const naHora = d.faxinas.filter(f => f.proxima && f.proxima <= d.dia && !faxHoje.some(x => x.id === f.id));
+    if (naHora.length) h += '<div class="aviso clicavel" onclick="escolherFaxinas()">⏰ Sugerido para hoje: <b>' + esc(naHora.map(f => f.nome).join(', ')) + '</b> ›</div>';
   }
 
   h += destaque(pend.filter(t => !marcada(t)));
@@ -830,7 +833,7 @@ function irParaFaxina() {
 function escolherFaxinas() {
   const atuais = S.dados.itens.filter(x => x.faxina).map(x => x.id);
   const opcoes = (S.dados.faxinas || []).map(f =>
-    '<label class="linha"><span>' + esc(f.nome) + '</span><input type="checkbox" value="' + esc(f.id) + '"' +
+    '<label class="linha"><span>' + esc(f.nome) + (f.intervalo ? '<br><small class="tags">' + ultimaTxt(f, true) + '</small>' : '') + '</span><input type="checkbox" value="' + esc(f.id) + '"' +
     (atuais.includes(f.id) ? ' checked' : '') + '></label>').join('');
   abrir('<h2>🪣 Faxinas e extras do dia</h2><p class="tags">Marque quantas quiser encaixar hoje — pode ser mais de uma.</p>' +
     '<div class="lista-check">' + opcoes + '</div><button class="btn ve" onclick="salvarFaxinas()">Salvar</button>');
@@ -884,6 +887,26 @@ function perguntarDiaLavagem(id, diaAgendado) {
     '<button class="btn ro" onclick="const f=S.acaoPerguntar,v=document.getElementById(\'resposta\').value;fechar();f(v)">Confirmar</button></div>');
 }
 
+/** Tarefa com intervalo sugerido (ex.: barba 7 dias, cabelo 30): última vez + próxima data sugerida. */
+function ultimaTxt(u, curto) {
+  if (!u.ultima) return '📅 Última vez: <b>sem data anotada</b>' + (curto ? '' : ' · toque para anotar');
+  const dia = S.dados ? S.dados.dia : '';
+  const atras = u.proxima && dia && u.proxima <= dia;
+  return '📅 Última vez: <b>' + br(u.ultima) + '</b> · ' + (atras ? '⏰ ' : '') + 'próxima sugerida: <b>' + br(u.proxima) + '</b>';
+}
+/** Anota o dia em que foi feita pela última vez (não marca como feita hoje). */
+function anotarUltima(id) {
+  const hoje = S.dados.hoje;
+  S.acaoPerguntar = v => {
+    if (!v) return;
+    api('anotarUltimaVez', id, v, S.dados.dia, S.token).then(r => { if (r) S.dados = r; telaHoje(); toast('📅 Anotado: ' + br(v)); });
+  };
+  abrir('<h2>📅 Quando foi feito pela última vez?</h2><label class="c">Data</label>' +
+    '<input id="resposta" type="date" value="' + esc(hoje) + '" max="' + esc(hoje) + '">' +
+    '<p class="tags" style="margin-top:6px">Só guarda a data. A próxima sugerida é calculada a partir dela.</p>' +
+    '<div class="grade2" style="margin-top:12px"><button class="btn sec" onclick="fechar()">Cancelar</button>' +
+    '<button class="btn ro" onclick="const f=S.acaoPerguntar,v=document.getElementById(\'resposta\').value;fechar();f(v)">Salvar</button></div>');
+}
 function escolhaDe(t) { return t.opcoes ? (S.escolha[t.id] || t.opcoes.sugestao) : ''; }
 function complementoTxt(t) {
   const base = t.complementoDe && item(t.complementoDe);
@@ -906,6 +929,7 @@ function cartao(t, filhas, filha) {
     (feitaTotal(f) ? ' checked' : '') + ' onchange="marcarCaixa(' + js(f.id) + ',this.checked)"> ' + esc(f.nome) + '</label>').join('') + '</div>';
   if (t.partes && t.partes.length) extra += '<div class="partes">' + t.partes.map(o => { const ok = (t.partesFeitas || []).indexOf(o) >= 0;
     return '<button class="parte' + (ok ? ' ok' : '') + '" onclick="event.stopPropagation();tocarParte(' + js(t.id) + ',' + js(o) + ')">' + (ok ? '✔ ' : '') + esc(o) + '</button>'; }).join('') + '</div>';
+  if (t.ultimaVez) extra += '<div class="obs ultima" onclick="anotarUltima(' + js(t.id) + ')">' + ultimaTxt(t.ultimaVez) + '<button>📅 anotar</button></div>';
   const comp = complementoTxt(t);
   if (comp) extra += '<div class="escolha">🧽 <b>' + esc(comp) + '</b></div>';
   if (t.reforco) extra += '<div class="tags verm">🔁 Reforço</div>';
@@ -1462,6 +1486,7 @@ function ficha(id) {
       if (emb) h += '<h3>▶️ Vídeo demonstrativo</h3><div class="video"><iframe src="' + esc(emb) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
       h += '<a class="btn sec" href="' + esc(f.video) + '" target="_blank" rel="noopener">' + (emb ? 'Abrir vídeo em tela cheia' : '▶️ Ver vídeo demonstrativo') + '</a>';
     }
+    if (f.ultimaVez) h += '<div class="obs ultima" style="margin-top:10px" onclick="anotarUltima(' + js(f.id) + ')">' + ultimaTxt(f.ultimaVez) + '<button>📅 anotar</button></div>';
     if (f.obs) h += '<div class="obs aberta" style="margin-top:10px">📌 ' + esc(f.obs).replace(/\n/g, '<br>') + '</div>';
     if (f.descricao) h += '<h3>📝 Descrição</h3><div>' + esc(f.descricao).replace(/\n/g, '<br>') + '</div>';
     if (f.materiais.length) h += '<h3>🧰 Materiais</h3><ul class="l">' + f.materiais.map(m => '<li>' + esc(m) + '</li>').join('') + '</ul>';
@@ -1867,6 +1892,7 @@ function editar(id, maeNova) {
       '<div><label class="c">👔 Horário só no trabalho (opcional)</label><input id="f_horTrabalho" value="' + esc(hs.trab) + '" placeholder="ex.: 15:00"></div></div>' +
       '<p class="tags" style="margin-top:-4px">Preenchendo um dos dois acima, eles valem no lugar do campo "Horários" de cima (horário diferente se for dia de folga ou de trabalho).</p>';
     h += inp('dias', 'Dias fixos (só p/ semanal)', 'text', 'ex.: Qua; Dom');
+    h += inp('intervalo', '📅 Intervalo sugerido (dias): mostra a última vez e a próxima data sugerida', 'number', 'ex.: 7 = 1x por semana');
     h += '<div class="grade2">' + sel('tolerancia', 'Tolerância', [['10', '10 min'], ['20', '20 min'], ['40', '40 min']]) + inp('tempo', '⏱ Tempo (min)', 'number', t.tempoCalc ? 'auto: ' + t.tempoCalc : '') + '</div>';
     h += '<label class="c">⭐ Estrelas (prioridade no mesmo horário)</label><input id="f_prioridade" type="number" min="0" inputmode="numeric" value="' + esc(t.prioridade || 0) + '">' + chk('clima', '☀️ Escolher o dia pelo clima (folga mais quente)');
     h += sel('reforcoDe', '🔁 Reforço de (só aparece se esta não for feita no dia anterior)', [['', '—']].concat(maes.map(m => [m.id, m.nome])));
@@ -1927,7 +1953,7 @@ function horariosSplit(str) {
 }
 function salvarEdicao(id) {
   const o = { id };
-  ['nome', 'obs', 'tipo', 'tag1', 'tag2', 'tag3', 'mae', 'posicao', 'folha', 'vezes', 'freq', 'horarios', 'dias', 'tolerancia', 'tempo', 'prioridade', 'ordem', 'reforcoDe', 'opcoes', 'memoria', 'descricao', 'materiais', 'passos', 'video', 'fotoAntes', 'fotoDepois']
+  ['nome', 'obs', 'tipo', 'tag1', 'tag2', 'tag3', 'mae', 'posicao', 'folha', 'vezes', 'freq', 'horarios', 'dias', 'tolerancia', 'tempo', 'intervalo', 'prioridade', 'ordem', 'reforcoDe', 'opcoes', 'memoria', 'descricao', 'materiais', 'passos', 'video', 'fotoAntes', 'fotoDepois']
     .forEach(k => { o[k] = document.getElementById('f_' + k).value.trim(); });
   ['ativa', 'clima'].forEach(k => { o[k] = document.getElementById('f_' + k).checked; });
   const horFolga = document.getElementById('f_horFolga').value.trim();
