@@ -17,7 +17,7 @@
 
 const ABA = { TAREFAS: 'Tarefas', REGISTROS: 'Registros', AJUSTES: 'Ajustes', HISTORICO: 'Histórico', CONFIG: 'Config' };
 const TAG_AGENDA = 'tarefasCasaApp';
-const TIPO = { FEITO: 'FEITO', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', PARTE: 'PARTE', OK: 'CONF_OK', X: 'CONF_X' };
+const TIPO = { FEITO: 'FEITO', ULTIMA: 'ULTIMA_VEZ', NAO: 'NAO_FEITO', DISP: 'DISPENSADO', ADIADO: 'ADIADO', AVISO: 'AVISO', ESCOLHA: 'ESCOLHA', PARTE: 'PARTE', OK: 'CONF_OK', X: 'CONF_X' };
 
 const CAMPOS = [
   ['id', 'ID'], ['ativa', 'Ativa'], ['mae', 'Tarefa mãe'], ['posicao', 'Posição'], ['ordem', 'Ordem'],
@@ -27,6 +27,7 @@ const CAMPOS = [
   ['reforcoDe', 'Reforço de'], ['opcoes', 'Opções'], ['memoria', 'Memória'], ['descricao', 'Descrição'],
   ['materiais', 'Materiais'], ['passos', 'Passo a passo'], ['video', 'Vídeo'],
   ['fotoAntes', 'Foto antes'], ['fotoDepois', 'Foto depois'], ['obs', 'Observação'], ['tipo', 'Tipo'],
+  ['intervalo', 'Intervalo sugerido (dias)'],
 ];
 const TIPOS = ['Faxina casa', 'Limpeza casa', 'Finalização casa', 'Pessoal folga', 'Pessoal trabalho', 'Pessoal'];
 /** Desconto aplicado ao "cumprido" de uma tarefa feita com atraso (prazo individual ou limite do turno). Ajuste aqui. */
@@ -401,7 +402,7 @@ function getDados(dia, token) {
     semanaPct,
     itens,
     adiadas: adiadasHoje_(c, dia),
-    faxinas: c.tarefas.filter(t => t.ativa && t.folha === 'Faxina').map(t => ({ id: t.id, nome: t.nome })),
+    faxinas: c.tarefas.filter(t => t.ativa && t.folha === 'Faxina').map(t => Object.assign({ id: t.id, nome: t.nome }, ultimaVezInfo_(c, t))),
     faxinasElegiveis: faxinasElegiveis_(c, dia).map(t => t.id),
     regras: { maeBloqueada: c.cfg.maeBloqueada, usarLimite: c.cfg.usarLimite, marcadasParaBaixo: c.cfg.marcadasParaBaixo,
       dispFim: c.cfg.dispFim, dispVer: c.cfg.dispVer, descerParado: c.cfg.descerParado },
@@ -457,6 +458,7 @@ function itemDia_(c, t, dia, e, r) {
     feitosLista: r.feito.map(f => ({ hora: f.hora, minutos: f.minutos, opcao: f.opcao })),
     motivos: r.nao.concat(r.disp).map(x => x.tipo === TIPO.DISP ? 'Dispensada: ' + x.motivo : 'Não feita: ' + x.motivo),
     adiadoAte: ultAdiado && ultAdiado.carimbo > ultFeito ? ultAdiado.ate.slice(11) : '',
+    ultimaVez: ultimaVezInfo_(c, t),
     tipo: t.tipo, soFolga: soFolga_(t), flex: flex_(t), fimPeriodo: flex_(t) && !surDemanda_(t) ? periodo_(t, dia)[1] : '', faxina: t.folha === 'Faxina', reforco: !!t.reforcoDe, posicao: t.posicao,
     podeAdiar: podeAdiarFlex_(c, t, dia),
     partes: partesDia_(c, t, dia), partesFeitas: partesFeitas_(c, t.id, dia), feitoPorPartes: r.feito.some(f => f.quem === 'PARTES'),
@@ -486,7 +488,7 @@ function getFicha(id) {
     mediaReal: reais.length ? Math.round(reais.reduce((a, b) => a + b, 0) / reais.length) : null, nReal: reais.length,
     descricao: t.descricao, obs: t.obs, materiais: materiais_(c, t), passos: splitLista_(t.passos),
     video: t.video, fotoAntes: t.fotoAntes, fotoDepois: t.fotoDepois,
-    opcoes: t.opcoes, memoria: t.memoria,
+    opcoes: t.opcoes, memoria: t.memoria, ultimaVez: ultimaVezInfo_(c, t),
     subs: c.subs[id].map(s => ({ id: s.id, nome: s.nome, tempo: tempo_(c, s).valor, posicao: s.posicao })),
   };
 }
@@ -878,6 +880,37 @@ function mudarDia(id, de, para, token) {
  * se havia um encaixe agendado noutro dia ainda não cumprido, remove-o. O app replaneja a próxima
  * ocorrência normalmente a partir daí (ver planejar_), sem precisar passar pela tela de "mudar dia".
  */
+/**
+ * Tarefa com "Intervalo sugerido (dias)" (ex.: Fazer a barba = 7, Cortar o cabelo = 30): mostra a última vez
+ * que foi feita e a próxima data sugerida. A última vez é o último ✔ feito, ou a data anotada à mão
+ * (registro ULTIMA_VEZ) quando ela foi anotada depois desse ✔ (serve também para corrigir a data).
+ */
+function ultimaVezInfo_(c, t) {
+  if (!t.intervalo) return null;
+  let feito = null, anotada = null;
+  c.regs.forEach(r => {
+    if (r.id !== t.id || r.data > c.hoje) return;
+    if (r.tipo === TIPO.FEITO && (!feito || r.data > feito.data || (r.data === feito.data && r.carimbo > feito.carimbo))) feito = r;
+    if (r.tipo === TIPO.ULTIMA && (!anotada || r.carimbo > anotada.carimbo)) anotada = r;
+  });
+  const u = anotada && (!feito || anotada.carimbo > feito.carimbo) ? anotada : feito;
+  return { intervalo: t.intervalo, ultima: u ? u.data : '', proxima: u ? addDias_(u.data, t.intervalo) : '' };
+}
+
+/** Anota à mão o dia em que a tarefa foi feita pela última vez (não conta como feita no dia, só guarda a data). */
+function anotarUltimaVez(id, data, diaTela, token) {
+  const c = ctx_();
+  const t = c.byId[id];
+  if (!t) throw new Error('Tarefa não encontrada.');
+  data = dataStr_(data);
+  if (!data || data > c.hoje) throw new Error('Escolha um dia até hoje.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try { registrar_(id, data, TIPO.ULTIMA, { quem: ehAdm_(token) ? 'ADM' : 'Funcionário', t }); } finally { lock.releaseLock(); }
+  if (RESP_LEVE_) return null;
+  return getDados(diaTela || c.hoje, token);
+}
+
 function confirmarFeitaOutroDia(id, diaFeito, diaAgendado, token) {
   return mudar_(() => {
     const c = ctx_();
@@ -2290,6 +2323,7 @@ function lerTarefas_() {
     t.horarios = splitLista_(t.horarios).map(normHorarioItem_);
     t.tolerancia = Number(t.tolerancia) || 0;
     t.tempo = Number(t.tempo) || 0;
+    t.intervalo = Math.max(0, Math.round(Number(t.intervalo)) || 0);
     t.ordem = Number(t.ordem) || 999;
     t.posicao = t.mae ? (String(t.posicao) === 'Palco' ? 'Palco' : 'Bastidor') : '';
     ['folha', 'tag1', 'tag2', 'tag3', 'nome', 'dias', 'reforcoDe', 'opcoes', 'memoria', 'descricao',
@@ -2468,7 +2502,7 @@ function hash_(s) {
 const API_SITE = {
   login, getDados, getFicha,
   concluir, desfazer, desfazerNao, desfazerAdiar, naoFiz, dispensar,
-  concluirVarias, aplicarVarias, avisar, adiar, mudarDia, confirmarFeitaOutroDia, definirFaxinasDoDia,
+  concluirVarias, aplicarVarias, avisar, adiar, mudarDia, confirmarFeitaOutroDia, definirFaxinasDoDia, anotarUltimaVez,
   definirAtiva, ajustarHorario, agendar, getDispensadas, getConferencia, conferir, moverPalco, mudarOrdem,
   getProgramacao, salvarTarefa, excluirTarefa, enviarFoto, getConfigAdm, salvarConfig,
   getAgenda, getDesempenho, getDesempenhoFunc, sincronizarAgendaAdm,
