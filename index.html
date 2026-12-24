@@ -297,7 +297,7 @@
     ✔ Feita &nbsp;·&nbsp; ✕ Não feita &nbsp;·&nbsp; 🚫 Dispensada &nbsp;·&nbsp; ⏰ Adiar (só tarefas sem dia fixo, e só se ainda tiver dia disponível na semana/mês — vai pra próxima folga)<br>
     🔒 Passou do prazo (ainda pode concluir, com desconto na pontuação) &nbsp;·&nbsp; ⏸ Adiada<br>
     ⭐ Prioridade (quanto mais estrelas, maior a prioridade)<br>
-    🐟 Bem pontuada &nbsp;·&nbsp; ✝️ Abaixo da meta<br>
+    🐟 Bem pontuada &nbsp;·&nbsp; 📉 Abaixo da meta<br>
     🔁 Reforço (lembrete: essa tarefa não foi concluída no dia anterior)<br>
     🪣 Faxina casa &nbsp;·&nbsp; 🧹 Limpeza casa &nbsp;·&nbsp; 🔧 Finalização casa &nbsp;·&nbsp; 🩴 Pessoal folga &nbsp;·&nbsp; 👔 Pessoal trabalho &nbsp;·&nbsp; 👤 Pessoal<br>
     🔄 (no aviso da faxina do dia) Escolher quais faxinas ficam encaixadas hoje — pode marcar mais de uma
@@ -529,7 +529,7 @@ function kpisHtml() {
   const faltam = pend.reduce((s, t) => s + Math.max(0, t.esperado - t.feitos - t.disp - t.nao) * (t.tempo || 0), 0);
   return '<div class="kpis" id="kpisHoje"><div class="kpi"><b>' + cump + '/' + total + '</b><span>feitas</span></div>' +
     '<div class="kpi"><b>' + (faltam ? '~' + hm(faltam) : '—') + '</b><span>faltam' + (faltam ? '' : ' (sem tempos)') + '</span></div>' +
-    '<div class="kpi"><b>' + (d.semanaPct == null ? '—' : (d.semanaPct >= d.meta ? '🐟 ' : '✝️ ') + d.semanaPct + '%') + '</b><span>semana</span></div></div>';
+    '<div class="kpi"><b>' + (d.semanaPct == null ? '—' : (d.semanaPct >= d.meta ? '🐟 ' : '📉 ') + d.semanaPct + '%') + '</b><span>semana</span></div></div>';
 }
 function atualizarKpis() {
   const el = document.getElementById('kpisHoje'); if (el) el.outerHTML = kpisHtml();
@@ -950,7 +950,7 @@ function cartao(t, filhas, filha) {
   const fax = t.faxina && !filha ? ' t-fax' : '';
   return '<div class="' + (filha ? 'filha' : 'item') + ' cartao' + turno + fax + (filhas.length ? ' mae' : '') + (eh && eh.cls === 'atras' ? ' c-atras' : eh && eh.cls === 'agora' ? ' c-agora' : '') + '" data-id="' + esc(t.id) + '">' +
     '<div class="topo-c"><div class="corpo">' + hora + '<div class="l1"><div class="n" onclick="ficha(' + js(t.id) + ')">' + (filha ? '⬆ ' : '') + seloEstrelas(t) + esc(t.nome) +
-    ' <small>' + (t.semana.status || '') + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
+    ' <small>' + (t.semana.status || '').replace(/✝\uFE0F?/g, '📉') /* o Apps Script ainda manda ✝️ */ + '</small></div>' + (t.tempo ? '<span class="tempo">⏱ ' + t.tempo + '′</span>' : '') + '</div>' +
     '<div class="tags">' + esc(partes.join(' · ')) + '</div>' + extra + '<div class="acoes">' + bt.join('') + '</div></div>' +
     botoesRapidos(t) + '</div>' +
     (filhas.length ? '<div class="filhas">' + filhas.sort(ordenarIrmas).map(f => cartao(f, [], true)).join('') + '</div>' : '') + '</div>';
@@ -1545,7 +1545,7 @@ function telaAgenda(r) {
     const vazio = (dSem(r.dias[0].d) + 6) % 7;
     for (let i = 0; i < vazio; i++) h += '<div></div>';
     r.dias.forEach(d => {
-      const info = d.pct != null ? (d.pct >= r.meta ? '🐟 ' : '✝️ ') + d.pct + '%' : d.n ? d.n + ' tarefas' : '';
+      const info = d.pct != null ? (d.pct >= r.meta ? '🐟 ' : '📉 ') + d.pct + '%' : d.n ? d.n + ' tarefas' : '';
       h += '<div class="c' + (d.folga ? ' f' : '') + (d.d === r.hoje ? ' h' : '') + '" onclick="S.dia=' + js(d.d) + ';S.ag=\'dia\';carregar()"><b>' + Number(d.d.slice(8)) + ' ' + (d.clima || '') + '</b>' +
         esc(info) + (d.lavar ? '<br>🧺' : '') + (d.faxinas ? ' 🪣' + d.faxinas : '') + '</div>';
     });
@@ -1609,7 +1609,7 @@ function telaDes(r) {
   const nomes = { dia: 'Dia', semana: 'Semana', mes: 'Mês' };
   cabecalho('Desempenho', nomes[r.periodo] + ': ' + (r.a === r.b ? br(r.a) : br(r.a) + ' → ' + br(r.b)));
   let h = '<div class="sub">' + Object.keys(nomes).map(k => '<button class="' + (S.des === k ? 'on' : '') + '" onclick="S.des=\'' + k + '\';carregar()">' + nomes[k] + '</button>').join('') + '</div>';
-  const peixe = p => p == null ? '—' : (p >= r.meta ? '🐟 ' : '✝️ ') + p + '%';
+  const peixe = p => p == null ? '—' : (p >= r.meta ? '🐟 ' : '📉 ') + p + '%';
   const dif = r.pct != null && r.pctAnterior != null ? r.pct - r.pctAnterior : null;
   h += '<div class="kpis k4"><div class="kpi"><b>' + peixe(r.pct) + '</b><span>cumprimento (meta ' + r.meta + '%)</span></div>' +
     '<div class="kpi"><b>' + (r.pontualidade == null ? '—' : r.pontualidade + '%') + '</b><span>no horário</span></div>' +
@@ -1633,7 +1633,7 @@ function telaDes(r) {
   }
   h += '<h3>Por tag</h3>';
   r.tags.forEach(t => { h += '<div class="linha" style="border:0;padding:2px 0"><span>' + esc(t.tag) + '</span><span>' + peixe(t.pct) + '</span></div><div class="bar' + (t.pct < r.meta ? ' r' : '') + '"><i style="width:' + t.pct + '%"></i></div>'; });
-  if (r.atencao.length) { h += '<h3>Precisam de atenção ✝️</h3>'; r.atencao.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '% (' + t.f + '/' + t.e + ')' + (t.motivo ? ' · "' + esc(t.motivo) + '"' : '') + '</span></div>'; }); }
+  if (r.atencao.length) { h += '<h3>Precisam de atenção 📉</h3>'; r.atencao.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '% (' + t.f + '/' + t.e + ')' + (t.motivo ? ' · "' + esc(t.motivo) + '"' : '') + '</span></div>'; }); }
   if (r.melhores.length) { h += '<h3>Melhores 🐟</h3>'; r.melhores.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.pct + '%</span></div>'; }); }
   if (r.adiadas.length) { h += '<h3>Mais adiadas ⏸</h3>'; r.adiadas.forEach(t => { h += '<div class="linha"><span>' + esc(t.nome) + '</span><span class="tags">' + t.adiada + 'x</span></div>'; }); }
   h += '<button class="btn az" onclick="api(\'sincronizarAgendaAdm\',S.token).then(n=>toast(\'📅 Google Agenda: \'+n+\' eventos\'))">📅 Sincronizar Google Agenda</button>';
@@ -1796,7 +1796,7 @@ const REGRAS = [
     campos: ['Valor da tarefa atrasada (%)', 'Tolerância padrão (min)', 'Limite Manhã', 'Limite Tarde', 'Limite Noite', 'Limite Noite especial', 'Dias do limite especial'],
     txt: 'Ligada: tarefa feita depois do horário dela (ou, sem horário, depois do limite do turno) vale menos na pontuação. Desligada: atraso não desconta nada.' },
   { titulo: '🐟 Meta da semana', campos: ['Meta de cumprimento (%)'],
-    txt: '🐟 quando a semana chega nesta porcentagem; ✝️ abaixo dela.' },
+    txt: '🐟 quando a semana chega nesta porcentagem; 📉 abaixo dela.' },
   { titulo: '🌙 Fechar o dia automaticamente', chave: 'Fechar dia automaticamente',
     txt: 'Ligada: na virada do dia, tudo que ficou sem marcação vira "não feita" sozinho. Desligada: fica sem marcação.' },
   { titulo: '↪️ Sobra do sábado vai para o domingo', chave: 'Sobra do sábado vai pro domingo',
